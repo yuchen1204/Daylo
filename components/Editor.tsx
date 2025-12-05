@@ -390,19 +390,20 @@ export const Editor: React.FC<EditorProps> = ({
               </div>
              )}
 
-             <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
-             <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-lg border border-slate-100 dark:border-slate-800 transition-colors">
-               {isMarkdown && (
-                 <>
-                   <button onClick={toggleSplitView} className={`p-2 rounded-md transition-all hidden sm:block ${isSplitView ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800'}`} title="Split View"><Columns className="w-4 h-4" /></button>
-                   <button onClick={() => !isSplitView && setIsPreview(!isPreview)} className={`p-2 rounded-md transition-all ${isPreview && !isSplitView ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800'} ${isSplitView ? 'opacity-50 cursor-not-allowed' : ''}`} title={isPreview ? "Switch to Edit" : "Switch to Preview"} disabled={isSplitView}>{isPreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
-                 </>
-               )}
-               {/* Hide generic download for Canvas to avoid confusion, since we now have a dedicated menu */}
-               {!isCanvas && (
-                 <button onClick={handleDownload} className="p-2 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 rounded-md transition-all" title="Export"><Download className="w-4 h-4" /></button>
-               )}
-             </div>
+             {!isCanvas && (
+               <>
+                 <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
+                 <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-lg border border-slate-100 dark:border-slate-800 transition-colors">
+                   {isMarkdown && (
+                     <>
+                       <button onClick={toggleSplitView} className={`p-2 rounded-md transition-all hidden sm:block ${isSplitView ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800'}`} title="Split View"><Columns className="w-4 h-4" /></button>
+                       <button onClick={() => !isSplitView && setIsPreview(!isPreview)} className={`p-2 rounded-md transition-all ${isPreview && !isSplitView ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800'} ${isSplitView ? 'opacity-50 cursor-not-allowed' : ''}`} title={isPreview ? "Switch to Edit" : "Switch to Preview"} disabled={isSplitView}>{isPreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+                     </>
+                   )}
+                   <button onClick={handleDownload} className="p-2 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 rounded-md transition-all" title="Export"><Download className="w-4 h-4" /></button>
+                 </div>
+               </>
+             )}
          </div>
       </div>
 
