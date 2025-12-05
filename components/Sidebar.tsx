@@ -19,7 +19,8 @@ import {
   Pin,
   Tag,
   Network,
-  GripVertical
+  GripVertical,
+  Download
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { HistoryCompareModal } from './HistoryCompareModal';
@@ -44,8 +45,6 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-// ... (Imports remain similar)
-
 interface SidebarProps {
   notebooks: Notebook[];
   notes: Note[];
@@ -66,6 +65,9 @@ interface SidebarProps {
   history: NoteHistoryEntry[];
   onRestoreHistory: (content: string) => void;
   currentContent: string;
+  showPWABanner?: boolean;
+  onInstallPWA?: () => void;
+  onDismissPWABanner?: () => void;
 }
 
 interface DeleteState {
@@ -211,7 +213,6 @@ function SortableNoteItem({ note, isActive, onSelect, onRequestDelete, disabled 
                     isActive={isActive} 
                     onSelect={onSelect} 
                     onRequestDelete={onRequestDelete} 
-                    // Remove pointerDown stopPropagation from NoteItem if it exists, handled by separate handle now
                  />
             </div>
         </li>
@@ -224,7 +225,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   notes,
   activeNoteId,
   onSelectNote,
-  // ... other props
   onCreateNote,
   onDeleteNote,
   onCreateNotebook,
@@ -239,7 +239,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleTheme,
   history,
   onRestoreHistory,
-  currentContent
+  currentContent,
+  showPWABanner,
+  onInstallPWA,
+  onDismissPWABanner
 }) => {
   const [expandedNotebooks, setExpandedNotebooks] = useState<Set<string>>(new Set(notebooks.map(n => n.id)));
   const [isTimelineExpanded, setIsTimelineExpanded] = useState(false);
@@ -260,11 +263,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [isTagsExpanded, setIsTagsExpanded] = useState(true);
 
-  // DnD Sensors - Use Mouse and Touch with delay/tolerance to handle clicks vs drags
+  // DnD Sensors
   const sensors = useSensors(
     useSensor(PointerSensor, {
         activationConstraint: {
-            distance: 5, // 5px movement to start drag
+            distance: 5,
         }
     }),
     useSensor(KeyboardSensor, {
@@ -272,7 +275,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     })
   );
 
-  // ... (Compute tags and Effects remain same)
   // Compute Unique Tags with Counts
   const tagStats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -304,7 +306,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setExpandedNotebooks(newExpanded);
   };
 
-  // ... (Helper functions: startCreateNotebook, startCreateNote, etc. remain same)
   const startCreateNotebook = () => {
     setIsCreatingNotebook(true);
     setCreatingNoteInNotebookId(null);
@@ -376,7 +377,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setDeleteState(null);
   };
 
-  // ... (Filter logic same)
   const searchFilteredNotes = notes.filter(note => 
     (note.title && note.title.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (note.content && note.content.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -404,13 +404,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const activeNote = notes.find(n => n.id === activeNoteId);
   const showHistoryPanel = activeNote && activeNote.format !== 'canvas' && activeNote.format !== 'mindmap';
 
-  // Drag End Handler
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     
     if (!over || active.id === over.id) return;
 
-    // 1. Notebook Reordering
     const activeNotebookIndex = notebooks.findIndex(nb => nb.id === active.id);
     const overNotebookIndex = notebooks.findIndex(nb => nb.id === over.id);
 
@@ -420,7 +418,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
        return;
     }
 
-    // 2. Note Movement (Reorder or Move to different Notebook)
     const activeNote = notes.find(n => n.id === active.id);
     const overNote = notes.find(n => n.id === over.id);
     const overNotebook = notebooks.find(nb => nb.id === over.id);
@@ -429,24 +426,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
        let targetNotebookId: string | null = null;
        let insertIndex = -1;
 
-       // Determine Target
        if (overNote) {
           targetNotebookId = overNote.notebookId;
        } else if (overNotebook) {
           targetNotebookId = overNotebook.id;
-          insertIndex = 0; // Drop on header -> Insert at top
+          insertIndex = 0;
        }
 
        if (targetNotebookId) {
           const sourceNotebookId = activeNote.notebookId;
           
-          // Get notes for Source and Target, SORTED by current order
           const sortNotes = (n1: Note, n2: Note) => {
              if (n1.order !== undefined && n2.order !== undefined) return n1.order - n2.order;
              return n2.updatedAt - n1.updatedAt;
           };
 
-          // Case A: Same Notebook (Reorder)
           if (sourceNotebookId === targetNotebookId) {
              const notebookNotes = notes
                 .filter(n => n.notebookId === sourceNotebookId)
@@ -459,12 +453,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
              if (oldIndex !== -1 && newIndex !== -1) {
                 const reordered = arrayMove(notebookNotes, oldIndex, newIndex);
-                // Update order indices
                 const finalNotes = reordered.map((n, i) => ({ ...n, order: i }));
                 onReorderNotes(finalNotes);
              }
           } 
-          // Case B: Different Notebook (Move)
           else {
              const sourceNotes = notes
                 .filter(n => n.notebookId === sourceNotebookId && n.id !== active.id)
@@ -474,32 +466,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 .filter(n => n.notebookId === targetNotebookId)
                 .sort(sortNotes);
 
-             // Determine insertion index in target
              if (insertIndex === -1 && overNote) {
                 const overIndex = targetNotes.findIndex(n => n.id === over.id);
-                // If dragging downwards, usually insert after? standard dnd logic is replace.
-                // simple logic: insert at overIndex.
                 insertIndex = overIndex >= 0 ? overIndex : targetNotes.length;
              } else if (insertIndex === -1) {
                  insertIndex = targetNotes.length;
              }
 
-             // Update Active Note
              const updatedActiveNote = { ...activeNote, notebookId: targetNotebookId };
-
-             // Insert into Target
              targetNotes.splice(insertIndex, 0, updatedActiveNote);
-
-             // Re-index Source
              const updatedSourceNotes = sourceNotes.map((n, i) => ({ ...n, order: i }));
-             
-             // Re-index Target
              const updatedTargetNotes = targetNotes.map((n, i) => ({ ...n, order: i }));
-
-             // Combine and update
              onReorderNotes([...updatedSourceNotes, ...updatedTargetNotes]);
 
-             // Auto-expand target notebook
              if (!expandedNotebooks.has(targetNotebookId)) {
                 const newExpanded = new Set(expandedNotebooks);
                 newExpanded.add(targetNotebookId);
@@ -520,7 +499,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         `}
         style={{ zIndex: 9999 }}
       >
-        {/* Header & Search remain same */}
+        {/* Header & Search */}
         <div className="p-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center justify-between">
             <h1 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1.5 pl-2">
@@ -547,6 +526,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto px-2 min-h-0">
+          {/* PWA Install Banner */}
+          {showPWABanner && onInstallPWA && onDismissPWABanner && (
+            <div className="mb-4 mx-2 p-3 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-lg relative group">
+               <button 
+                 onClick={onDismissPWABanner}
+                 className="absolute top-1 right-1 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+               >
+                 <X className="w-3 h-3" />
+               </button>
+               <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
+                     <Download className="w-4 h-4" />
+                     <span className="text-xs font-semibold">Install App</span>
+                  </div>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Install Daylo for a better experience and offline access.
+                  </p>
+                  <button 
+                    onClick={onInstallPWA}
+                    className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded shadow-sm transition-colors"
+                  >
+                    Install
+                  </button>
+               </div>
+            </div>
+          )}
+
           {isSearching ? (
             <div>
                <h3 className="px-2 py-2 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Search Results</h3>
@@ -652,7 +658,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* History and Settings Footer remain same */}
+        {/* History and Settings Footer */}
         {showHistoryPanel && (
           <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
              <button onClick={() => setIsTimelineExpanded(!isTimelineExpanded)} className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">

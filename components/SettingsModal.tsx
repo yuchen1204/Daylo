@@ -1,18 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { AppSettings, NoteFormat } from '../types';
-import { X, FileText, FileType, Clock, History, Palette, Network, Settings, Type, Grid, GitGraph } from 'lucide-react';
+import { X, FileText, FileType, Clock, History, Palette, Network, Settings, Type, Grid, GitGraph, Download } from 'lucide-react';
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   settings: AppSettings;
   onSave: (settings: AppSettings) => void;
+  installPrompt?: any;
+  onInstallPWA?: () => void;
 }
 
 type TimeUnit = 'seconds' | 'minutes' | 'hours' | 'changes';
 type SettingsTab = 'general' | 'markdown' | 'canvas' | 'mindmap';
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, settings, onSave }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, settings, onSave, installPrompt, onInstallPWA }) => {
   // Local state for history inputs to allow validation/formatting before saving
   const [snapshotValue, setSnapshotValue] = useState<number>(2);
   const [snapshotUnit, setSnapshotUnit] = useState<TimeUnit>('minutes');
@@ -118,6 +120,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
             {/* General Tab */}
             {activeTab === 'general' && (
               <div className="space-y-8">
+                {/* PWA Install Button */}
+                {installPrompt && onInstallPWA && (
+                  <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800 p-4 rounded-lg flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-semibold text-indigo-900 dark:text-indigo-300 flex items-center gap-2">
+                        <Download className="w-4 h-4" /> Install App
+                      </h4>
+                      <p className="text-xs text-indigo-700 dark:text-indigo-400 mt-1">
+                        Install Daylo on your device for offline access.
+                      </p>
+                    </div>
+                    <button 
+                      onClick={onInstallPWA}
+                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded shadow-sm transition-colors"
+                    >
+                      Install
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Default Format</label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">

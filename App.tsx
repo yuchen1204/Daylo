@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useMemo } from 'react';
 import { Note, Notebook, AppSettings, NoteFormat, NoteHistoryEntry } from './types';
 import { Sidebar } from './components/Sidebar';
@@ -33,6 +32,10 @@ export const App: React.FC = () => {
   // History State
   const [currentNoteHistory, setCurrentNoteHistory] = useState<NoteHistoryEntry[]>([]);
   
+  // PWA Install State
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [showPWABanner, setShowPWABanner] = useState(false);
+
   // Key to force re-mounting editor when content is restored externally
   const [editorKey, setEditorKey] = useState(0);
 
@@ -53,6 +56,44 @@ export const App: React.FC = () => {
       document.documentElement.classList.remove('dark');
     }
   }, [settings.theme]);
+
+  // Handle PWA Installation
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      // Check if user has already dismissed the banner
+      const isDismissed = localStorage.getItem('pwa-banner-dismissed') === 'true';
+      if (!isDismissed) {
+        setShowPWABanner(true);
+      }
+    };
+
+    window.addEventListener('beforeinstallprompt', handler);
+
+    // Check if app is already installed
+    const isInstalled = window.matchMedia('(display-mode: standalone)').matches;
+    if (isInstalled) {
+      setShowPWABanner(false);
+    }
+
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallPWA = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setDeferredPrompt(null);
+      setShowPWABanner(false);
+    }
+  };
+
+  const handleDismissPWABanner = () => {
+    setShowPWABanner(false);
+    localStorage.setItem('pwa-banner-dismissed', 'true');
+  };
 
   // Load data from IndexedDB on mount
   useEffect(() => {
@@ -106,26 +147,8 @@ export const App: React.FC = () => {
   };
 
   const handleReorderNotes = async (newOrder: Note[]) => {
-    // newOrder contains only the reordered subset (notes of one notebook)
-    // We need to merge this back into the main notes array
     setNotes(prev => {
-      // Create a map of reordered notes for fast lookup
       const reorderedMap = new Map(newOrder.map(n => [n.id, n]));
-      
-      // Map over previous notes: if it's in the reordered set, use the new one (with updated order potentially implied by index in newOrder?)
-      // Actually, the storage update function takes the array and assigns index as order.
-      // We should respect the order of `newOrder` for those specific notes.
-      
-      // Better strategy:
-      // 1. Filter out the notes that are in the reordered set from `prev`.
-      // 2. Insert the reordered notes? No, that changes global order.
-      // The global `notes` state is just a flat list.
-      // We should update the objects in `prev` that match `newOrder` with their new state (if any changed).
-      // But `updateNoteOrder` in storage assigns `order` property.
-      
-      // Let's trust the `newOrder` array has the correct objects.
-      // We just need to replace the objects in `prev` with the ones from `newOrder`.
-      
       return prev.map(n => reorderedMap.get(n.id) || n);
     });
     await updateNoteOrder(newOrder);
@@ -138,83 +161,56 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteNotebook = async (id: string) => {
-    // Optimistic Update
     setNotebooks(prev => prev.filter(nb => nb.id !== id));
-    
-    // Also remove notes in UI belonging to this notebook
     const notesToDelete = notes.filter(n => n.notebookId === id);
     setNotes(prev => prev.filter(n => n.notebookId !== id));
-
     if (notesToDelete.some(n => n.id === activeNoteId)) {
        setActiveNoteId(null);
     }
-
-    // DB Update
     await deleteNotebook(id);
   };
 
   const handleCreateNote = async (notebookId: string, title?: string, format?: NoteFormat) => {
-    // Ensure notebook exists (safety check)
     if (!notebooks.find(n => n.id === notebookId)) {
       if (notebooks.length > 0) notebookId = notebooks[0].id;
       else return; 
     }
-
-    // Use passed format, or fallback to settings
     const finalFormat = format || settings.defaultNoteFormat;
     const newNote = createNewNote(notebookId, finalFormat, title);
-    
-    // Optimistic Update
     setNotes(prev => [newNote, ...prev]);
     setActiveNoteId(newNote.id);
-    
-    // Save to DB
     await saveNote(newNote);
-
-    // On mobile, close sidebar after creating to go to editor
     if (window.innerWidth < 768) {
       setIsSidebarOpen(false);
     }
   };
 
   const handleUpdateNote = async (updatedNote: Note) => {
-    // Optimistic Update
     setNotes(prev => prev.map(n => n.id === updatedNote.id ? updatedNote : n));
-    
-    // Save to DB (this handles history internally in storage service)
     await saveNote(updatedNote);
   };
 
   const handleDeleteNote = async (id: string) => {
-    // Optimistic Update
     const newNotes = notes.filter(n => n.id !== id);
     setNotes(newNotes);
-    
     if (activeNoteId === id) {
-      // Try to find another note in the same notebook, or just any note
       const deletedNote = notes.find(n => n.id === id);
       const siblings = newNotes.filter(n => n.notebookId === deletedNote?.notebookId);
       setActiveNoteId(siblings.length > 0 ? siblings[0].id : null);
     }
-
-    // Delete from DB
     await deleteNote(id);
   };
 
   const handleRestoreHistory = async (content: string) => {
     if (!activeNoteId) return;
-    
     const note = notes.find(n => n.id === activeNoteId);
     if (!note) return;
-
     const updatedNote = {
       ...note,
       content: content,
       updatedAt: Date.now()
     };
-
     await handleUpdateNote(updatedNote);
-    // Force editor to re-render with new content by updating its key
     setEditorKey(prev => prev + 1);
   };
 
@@ -225,7 +221,6 @@ export const App: React.FC = () => {
     }));
   };
 
-  // Loading Screen (Data)
   if (!isLoaded) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-white dark:bg-slate-950 text-slate-400">
@@ -265,10 +260,12 @@ export const App: React.FC = () => {
           history={currentNoteHistory}
           onRestoreHistory={handleRestoreHistory}
           currentContent={activeNote?.content || ""}
+          showPWABanner={showPWABanner}
+          onInstallPWA={handleInstallPWA}
+          onDismissPWABanner={handleDismissPWABanner}
         />
       )}
 
-      {/* Overlay for mobile sidebar */}
       {isSidebarOpen && !isFocusMode && (
         <div 
           className="fixed inset-0 bg-black/20 backdrop-blur-sm md:hidden"
@@ -311,6 +308,8 @@ export const App: React.FC = () => {
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
         onSave={setSettings}
+        installPrompt={deferredPrompt}
+        onInstallPWA={handleInstallPWA}
       />
     </div>
   );
