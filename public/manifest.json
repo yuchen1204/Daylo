@@ -6,6 +6,7 @@
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "description": "A local-first Markdown and Canvas note-taking app.",
+  "orientation": "portrait",
   "icons": [
     {
       "src": "/icon.svg",
