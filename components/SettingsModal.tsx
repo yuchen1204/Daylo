@@ -146,15 +146,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
                      <History className="w-4 h-4 text-indigo-500" /> History Snapshots
                   </label>
                   <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-100 dark:border-slate-700">
-                     <div className="flex gap-3">
+                     <div className="flex flex-col sm:flex-row gap-3">
                         <input 
                           type="number" min="1" disabled={snapshotUnit === 'changes'}
                           value={snapshotValue} onChange={(e) => setSnapshotValue(Math.max(1, parseInt(e.target.value) || 1))}
-                          className={`w-24 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none ${snapshotUnit === 'changes' ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          className={`w-full sm:w-24 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none ${snapshotUnit === 'changes' ? 'opacity-50 cursor-not-allowed' : ''}`}
                         />
                         <select
                           value={snapshotUnit} onChange={(e) => setSnapshotUnit(e.target.value as TimeUnit)}
-                          className="flex-1 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
+                          className="w-full sm:flex-1 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
                         >
                           <option value="seconds">Seconds</option>
                           <option value="minutes">Minutes</option>
