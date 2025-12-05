@@ -17,8 +17,8 @@ import {
   updateNoteOrder,
   updateNotebookOrder
 } from './services/storage';
-import { auth, onAuthStateChanged, User } from './services/firebase'; // Added
-import { syncService, handleUserLogin } from './services/sync'; // Added
+import { auth, onAuthStateChanged, User, syncService } from './services/firebase'; // Added
+import { handleUserLogin } from './services/sync'; // Added
 
 export const App: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);

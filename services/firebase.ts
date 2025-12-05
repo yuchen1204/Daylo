@@ -9,6 +9,9 @@ import {
   onAuthStateChanged,
   User
 } from 'firebase/auth';
+
+export { onAuthStateChanged, type User, signInWithEmailAndPassword, createUserWithEmailAndPassword };
+
 import { 
   getFirestore, 
   collection, 
