@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { 
-  Undo, Eraser, Pen, Trash2, Plus, Settings2, Grid3X3, GripHorizontal
+  Undo, Eraser, Pen, Trash2, Plus, Settings2, Grid3X3, GripHorizontal,
+  Download, Upload, Image, FileJson, FolderOpen
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { ColorWheel } from './ColorWheel';
@@ -32,7 +33,8 @@ const PRESET_COLORS = [
 export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, theme }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null); // New wrapper ref
+  const wrapperRef = useRef<HTMLDivElement>(null); 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   // State
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -48,6 +50,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
 
   // Toolbar Dragging State
   const [toolbarPos, setToolbarPos] = useState<{x: number, y: number} | null>(null);
@@ -55,7 +58,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   const toolbarDragOffset = useRef({ x: 0, y: 0 });
   const toolbarRef = useRef<HTMLDivElement>(null);
 
-  // ... (Sync ref and Data Loading effects unchanged) ...
   // Sync ref
   useEffect(() => { strokesRef.current = strokes; }, [strokes]);
 
@@ -85,7 +87,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     }
   }, [content]); 
 
-  // ... (Drawing and Resizing logic unchanged) ...
   // Drawing Logic
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -153,7 +154,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
 
   useEffect(() => { requestAnimationFrame(draw); }, [strokes, draw]);
 
-  // ... (Pointer Events unchanged) ...
   // Pointer Events (Drawing)
   const getPoint = (e: React.PointerEvent): Point => {
     const canvas = canvasRef.current;
@@ -197,7 +197,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   // Toolbar Dragging Logic
   const handleToolbarDown = (e: React.PointerEvent) => {
     e.stopPropagation();
-    // e.preventDefault(); // Removed to allow button clicks if necessary, but capture handles dragging
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDraggingToolbar(true);
     
@@ -238,14 +237,12 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       let snapX = toolbarPos.x;
       let snapY = toolbarPos.y;
 
-      // Snap to nearest vertical edge of the CONTAINER
       if (snapX + width / 2 < containerW / 2) {
         snapX = padding;
       } else {
         snapX = containerW - width - padding;
       }
 
-      // Clamp Y within container
       snapY = Math.max(padding, Math.min(snapY, containerH - height - padding));
 
       setToolbarPos({ x: snapX, y: snapY });
@@ -273,10 +270,115 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     setIsClearModalOpen(false);
   };
 
+  // --- Export / Import Logic ---
+
+  const handleExportJSON = () => {
+    const data = JSON.stringify(strokes, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `drawing-${new Date().toISOString().slice(0, 10)}.daylo.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setIsFileMenuOpen(false);
+  };
+
+  const handleExportPNG = () => {
+    if (strokes.length === 0) return;
+
+    // Calculate Bounding Box
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    strokes.forEach(stroke => {
+      stroke.points.forEach(p => {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      });
+    });
+
+    // Add Padding
+    const padding = 40;
+    minX -= padding; minY -= padding;
+    maxX += padding; maxY += padding;
+
+    const width = maxX - minX;
+    const height = maxY - minY;
+
+    // Create temp canvas
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = width;
+    tempCanvas.height = height;
+    const ctx = tempCanvas.getContext('2d');
+    if (!ctx) return;
+
+    // Fill Background
+    ctx.fillStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+
+    // Translate to fit content
+    ctx.translate(-minX, -minY);
+
+    // Draw Strokes
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    strokes.forEach(stroke => {
+      if (stroke.points.length < 1) return;
+      ctx.beginPath();
+      ctx.lineWidth = stroke.width;
+      if (stroke.type === 'eraser') {
+        // Eraser on exported image: draw background color
+        ctx.strokeStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
+      } else {
+        ctx.strokeStyle = stroke.color;
+      }
+      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+      }
+      ctx.stroke();
+    });
+
+    // Download
+    const url = tempCanvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `drawing-${new Date().toISOString().slice(0, 10)}.png`;
+    a.click();
+    setIsFileMenuOpen(false);
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const content = ev.target?.result as string;
+        const loadedStrokes = JSON.parse(content);
+        if (Array.isArray(loadedStrokes)) {
+          setStrokes(loadedStrokes);
+          const newHistory = history.slice(0, historyStep + 1);
+          newHistory.push(loadedStrokes);
+          setHistory(newHistory);
+          setHistoryStep(newHistory.length - 1);
+          onChange(JSON.stringify(loadedStrokes));
+        }
+      } catch (err) {
+        console.error("Failed to import JSON", err);
+        alert("Invalid Daylo drawing file.");
+      }
+    };
+    reader.readAsText(file);
+    setIsFileMenuOpen(false);
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const isCustomColor = !PRESET_COLORS.includes(currentColor);
 
-  // Determine Dock Side for Settings Panel
-  // Check against center of wrapper
   const wrapperW = wrapperRef.current?.getBoundingClientRect().width || window.innerWidth;
   const wrapperH = wrapperRef.current?.getBoundingClientRect().height || window.innerHeight;
   
@@ -286,7 +388,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   return (
     <div ref={wrapperRef} className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-900 relative">
       
-      {/* Canvas Container (Overflow Hidden here to prevent canvas spill, but allow toolbar popovers) */}
+      {/* Hidden Input */}
+      <input 
+        type="file" 
+        ref={fileInputRef} 
+        accept=".json" 
+        className="hidden" 
+        onChange={handleImportJSON}
+      />
+
+      {/* Canvas Container */}
       <div 
         ref={containerRef}
         className={`flex-1 relative overflow-hidden cursor-crosshair touch-none bg-white dark:bg-[#1a1a1a] transition-colors
@@ -304,7 +415,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
         />
       </div>
 
-      {/* COMPACT FLOATING TOOLBAR (Draggable) */}
+      {/* TOOLBAR */}
       <div 
         ref={toolbarRef}
         onPointerDown={handleToolbarDown}
@@ -319,7 +430,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
           top: toolbarPos.y, 
           bottom: 'auto', 
           transform: 'none',
-          transition: isDraggingToolbar ? 'none' : 'all 0.3s cubic-bezier(0.25, 1, 0.5, 1)' // Snap animation
+          transition: isDraggingToolbar ? 'none' : 'all 0.3s cubic-bezier(0.25, 1, 0.5, 1)' 
         } : {}}
       >
          {/* Drag Handle */}
@@ -347,10 +458,44 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
 
          <div className="w-full h-px bg-slate-200 dark:bg-slate-700"></div>
 
-         {/* Settings Toggle (Preview) */}
+         {/* File Menu (New) */}
+         <div className="relative">
+            <button
+              onClick={(e) => { e.stopPropagation(); setIsFileMenuOpen(!isFileMenuOpen); setIsSettingsOpen(false); }}
+              className={`w-full p-3 rounded-xl transition-all flex items-center justify-center
+                ${isFileMenuOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}
+              `}
+              title="Export / Import"
+            >
+               <FolderOpen className="w-5 h-5" />
+            </button>
+
+            {isFileMenuOpen && (
+               <div 
+                 className={`absolute z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-2 flex flex-col gap-1 w-48 cursor-default
+                    ${isDockedLeft ? 'left-full ml-4' : 'right-full mr-4'}
+                    ${isDockedTop ? 'top-0' : 'bottom-0'}
+                 `}
+                 onPointerDown={(e) => e.stopPropagation()}
+               >
+                  <button onClick={handleExportPNG} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
+                     <Image className="w-4 h-4" /> Export as PNG
+                  </button>
+                  <button onClick={handleExportJSON} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
+                     <FileJson className="w-4 h-4" /> Export as JSON
+                  </button>
+                  <div className="h-px bg-slate-100 dark:bg-slate-700 my-1" />
+                  <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
+                     <Upload className="w-4 h-4" /> Import JSON
+                  </button>
+               </div>
+            )}
+         </div>
+
+         {/* Settings Toggle */}
          <div className="relative">
            <button
-             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); }}
+             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); setIsFileMenuOpen(false); }}
              className={`w-full p-2 rounded-xl transition-all flex items-center justify-center
                ${isSettingsOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 ring-2 ring-indigo-500' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}
              `}
@@ -366,14 +511,14 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
              />
            </button>
 
-            {/* SETTINGS PANEL (Nested Popover) */}
+            {/* SETTINGS PANEL */}
             {isSettingsOpen && (
               <div 
                 className={`absolute z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-4 flex flex-col gap-4 w-72 cursor-default
                    ${isDockedLeft ? 'left-full ml-4' : 'right-full mr-4'}
                    ${isDockedTop ? 'top-0' : 'bottom-0'}
                 `}
-                onPointerDown={(e) => e.stopPropagation()} // Allow interaction with panel without dragging toolbar
+                onPointerDown={(e) => e.stopPropagation()} 
               >
                  {/* Grid Toggle */}
                  <div className="flex items-center justify-between">
@@ -421,7 +566,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
                     ))}
                  </div>
                  
-                 {/* Custom Color Input (Restored) */}
+                 {/* Custom Color Input */}
                  <div className="flex items-center gap-2 mt-1">
                     <div className="flex-1 h-px bg-slate-100 dark:bg-slate-700"></div>
                     <span className="text-[10px] uppercase text-slate-400 font-bold">Custom</span>
