@@ -1,0 +1,1 @@
+// Firebase service removed. App is now local-only.
