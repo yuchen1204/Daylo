@@ -2,7 +2,7 @@
   "name": "Daylo Notes",
   "short_name": "Daylo",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "description": "A local-first Markdown and Canvas note-taking app.",

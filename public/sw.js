@@ -1,4 +1,4 @@
-const CACHE_NAME = 'daylo-v4';
+const CACHE_NAME = 'daylo-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
