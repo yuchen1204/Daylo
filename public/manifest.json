@@ -1,0 +1,17 @@
+{
+  "name": "Daylo Notes",
+  "short_name": "Daylo",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "description": "A local-first Markdown and Canvas note-taking app.",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
