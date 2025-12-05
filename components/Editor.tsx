@@ -2,14 +2,15 @@ import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from 're
 import { Note } from '../types';
 import { 
   Download, 
-  Eye, EyeOff, Star, AlignLeft, Columns, Tag, X, Maximize, Minimize, Network
+  Eye, EyeOff, Star, AlignLeft, Columns, Tag, X, Maximize, Minimize, Network,
+  File, Image, FileJson, Upload
 } from 'lucide-react';
 import { downloadNote } from '../services/storage';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { SlashMenu, SLASH_COMMANDS, SlashCommand } from './SlashMenu';
 import { getTagColor } from '../constants';
-import { CanvasEditor } from './CanvasEditor';
+import { CanvasEditor, CanvasEditorRef } from './CanvasEditor';
 import { MindMapEditor } from './MindMapEditor';
 
 interface EditorProps {
@@ -40,6 +41,7 @@ export const Editor: React.FC<EditorProps> = ({
   
   const [isPreview, setIsPreview] = useState(false);
   const [isSplitView, setIsSplitView] = useState(false);
+  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
   
   // Slash Menu State
   const [slashMenu, setSlashMenu] = useState<{
@@ -54,6 +56,8 @@ export const Editor: React.FC<EditorProps> = ({
   });
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const canvasRef = useRef<CanvasEditorRef>(null);
+  
   const isCanvas = note.format === 'canvas';
   const isMindMap = note.format === 'mindmap';
   const isVisualEditor = isCanvas || isMindMap;
@@ -83,6 +87,7 @@ export const Editor: React.FC<EditorProps> = ({
     setIsSplitView(false); // Reset split view on note change
     setSlashMenu(prev => ({ ...prev, isOpen: false }));
     setTagInput("");
+    setIsFileMenuOpen(false);
     // Reset height after state update
     if (!isVisualEditor) {
       setTimeout(adjustTextareaHeight, 0);
@@ -345,6 +350,46 @@ export const Editor: React.FC<EditorProps> = ({
              <button onClick={togglePin} className={`p-2 rounded-md transition-all ${note.isPinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-slate-400 hover:text-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`} title={note.isPinned ? "Unpin Note" : "Pin Note"}>
                <Star className={`w-4 h-4 ${note.isPinned ? "fill-amber-500" : ""}`} />
              </button>
+             
+             {/* NEW CANVAS FILE MENU */}
+             {isCanvas && (
+              <div className="relative">
+                 <button 
+                    onClick={() => setIsFileMenuOpen(!isFileMenuOpen)}
+                    className={`p-2 rounded-md transition-all ${isFileMenuOpen ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                    title="Canvas Options"
+                 >
+                    <File className="w-4 h-4" />
+                 </button>
+                 {isFileMenuOpen && (
+                    <div 
+                      className="absolute top-full right-0 mt-2 z-[60] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-lg p-1 w-48 animate-in fade-in zoom-in-95 duration-100"
+                      onPointerDown={(e) => e.stopPropagation()}
+                    >
+                       <button 
+                         onClick={() => { canvasRef.current?.exportPNG(); setIsFileMenuOpen(false); }} 
+                         className="flex items-center gap-2 w-full px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left"
+                       >
+                          <Image className="w-4 h-4" /> Export as PNG
+                       </button>
+                       <button 
+                         onClick={() => { canvasRef.current?.exportJSON(); setIsFileMenuOpen(false); }} 
+                         className="flex items-center gap-2 w-full px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left"
+                       >
+                          <FileJson className="w-4 h-4" /> Export as JSON
+                       </button>
+                       <div className="h-px bg-slate-100 dark:bg-slate-800 my-1" />
+                       <button 
+                         onClick={() => { canvasRef.current?.importJSON(); setIsFileMenuOpen(false); }} 
+                         className="flex items-center gap-2 w-full px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left"
+                       >
+                          <Upload className="w-4 h-4" /> Import JSON
+                       </button>
+                    </div>
+                 )}
+              </div>
+             )}
+
              <div className="h-6 w-px bg-slate-200 dark:bg-slate-800 mx-1"></div>
              <div className="flex bg-slate-50 dark:bg-slate-900 p-1 rounded-lg border border-slate-100 dark:border-slate-800 transition-colors">
                {isMarkdown && (
@@ -353,7 +398,10 @@ export const Editor: React.FC<EditorProps> = ({
                    <button onClick={() => !isSplitView && setIsPreview(!isPreview)} className={`p-2 rounded-md transition-all ${isPreview && !isSplitView ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800'} ${isSplitView ? 'opacity-50 cursor-not-allowed' : ''}`} title={isPreview ? "Switch to Edit" : "Switch to Preview"} disabled={isSplitView}>{isPreview ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
                  </>
                )}
-               <button onClick={handleDownload} className="p-2 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 rounded-md transition-all" title="Export"><Download className="w-4 h-4" /></button>
+               {/* Hide generic download for Canvas to avoid confusion, since we now have a dedicated menu */}
+               {!isCanvas && (
+                 <button onClick={handleDownload} className="p-2 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-white dark:hover:bg-slate-800 rounded-md transition-all" title="Export"><Download className="w-4 h-4" /></button>
+               )}
              </div>
          </div>
       </div>
@@ -421,7 +469,7 @@ export const Editor: React.FC<EditorProps> = ({
           </div>
           <div className="flex-1 bg-slate-100 dark:bg-slate-900 relative">
              {isCanvas ? (
-               <CanvasEditor content={content} onChange={setContent} theme={theme} />
+               <CanvasEditor ref={canvasRef} content={content} onChange={setContent} theme={theme} />
              ) : (
                <MindMapEditor content={content} onChange={setContent} theme={theme} />
              )}

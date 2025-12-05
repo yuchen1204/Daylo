@@ -1,10 +1,15 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { 
-  Undo, Eraser, Pen, Trash2, Plus, Settings2, Grid3X3, GripHorizontal,
-  Download, Upload, Image, FileJson, FolderOpen, FileText, File
+  Undo, Eraser, Pen, Trash2, Settings2, Grid3X3, GripHorizontal
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
-import { ColorWheel } from './ColorWheel';
+
+// Interface for parent to call methods
+export interface CanvasEditorRef {
+  exportPNG: () => void;
+  exportJSON: () => void;
+  importJSON: () => void;
+}
 
 interface CanvasEditorProps {
   content: string;
@@ -30,7 +35,7 @@ const PRESET_COLORS = [
   '#d946ef', '#ec4899', '#ffffff', '#9ca3af'
 ];
 
-export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, theme }) => {
+export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ content, onChange, theme }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null); 
@@ -50,7 +55,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
 
   // Toolbar Dragging State
   const [toolbarPos, setToolbarPos] = useState<{x: number, y: number} | null>(null);
@@ -281,7 +285,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     a.download = `drawing-${new Date().toISOString().slice(0, 10)}.daylo.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setIsFileMenuOpen(false);
   };
 
   const handleExportPNG = () => {
@@ -363,7 +366,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     a.href = url;
     a.download = `drawing-${new Date().toISOString().slice(0, 10)}.png`;
     a.click();
-    setIsFileMenuOpen(false);
   };
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -389,10 +391,16 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       }
     };
     reader.readAsText(file);
-    setIsFileMenuOpen(false);
     // Reset input
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
+
+  // Expose methods via ref
+  useImperativeHandle(ref, () => ({
+    exportPNG: handleExportPNG,
+    exportJSON: handleExportJSON,
+    importJSON: () => fileInputRef.current?.click()
+  }));
 
   const isCustomColor = !PRESET_COLORS.includes(currentColor);
 
@@ -442,40 +450,6 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
         />
       </div>
 
-      {/* FILE MENU BUTTON (Top Right) */}
-      <div className="absolute top-4 right-4 z-50">
-        <button
-          onClick={(e) => { e.stopPropagation(); setIsFileMenuOpen(!isFileMenuOpen); setIsSettingsOpen(false); }}
-          className={`p-3 rounded-xl shadow-lg transition-all backdrop-blur-md border border-slate-200 dark:border-slate-700 flex items-center justify-center
-            ${isFileMenuOpen 
-              ? 'bg-indigo-600 text-white' 
-              : 'bg-white/90 dark:bg-slate-800/90 text-slate-500 hover:bg-white dark:hover:bg-slate-700 dark:text-slate-400'}
-          `}
-          title="File Options"
-        >
-           <File className="w-5 h-5" />
-        </button>
-
-        {/* FILE MENU DROPDOWN */}
-        {isFileMenuOpen && (
-            <div 
-              className="absolute right-0 top-full mt-2 z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-2 flex flex-col gap-1 w-48 cursor-default origin-top-right animate-in fade-in zoom-in-95 duration-100"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-               <button onClick={handleExportPNG} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                  <Image className="w-4 h-4" /> Export as PNG
-               </button>
-               <button onClick={handleExportJSON} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                  <FileJson className="w-4 h-4" /> Export as JSON
-               </button>
-               <div className="h-px bg-slate-100 dark:bg-slate-700 my-1" />
-               <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                  <Upload className="w-4 h-4" /> Import JSON
-               </button>
-            </div>
-        )}
-      </div>
-
       {/* TOOLBAR */}
       <div 
         ref={toolbarRef}
@@ -522,7 +496,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
          {/* Settings Toggle */}
          <div className="relative">
            <button
-             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); setIsFileMenuOpen(false); }}
+             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); }}
              className={`w-full p-2 rounded-xl transition-all flex items-center justify-center
                ${isSettingsOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 ring-2 ring-indigo-500' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}
              `}
@@ -672,4 +646,5 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
 
     </div>
   );
-};
+});
+CanvasEditor.displayName = 'CanvasEditor';
