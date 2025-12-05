@@ -236,7 +236,8 @@ export const App: React.FC = () => {
       {/* Overlay for mobile sidebar */}
       {isSidebarOpen && !isFocusMode && (
         <div 
-          className="fixed inset-0 bg-black/20 backdrop-blur-sm z-20 md:hidden"
+          className="fixed inset-0 bg-black/20 backdrop-blur-sm md:hidden"
+          style={{ zIndex: 9990 }}
           onClick={() => setIsSidebarOpen(false)}
         />
       )}

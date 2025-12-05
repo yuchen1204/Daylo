@@ -1,9 +1,9 @@
-
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { 
-  Undo, Eraser, Pen, Trash2, Plus, Palette
+  Undo, Eraser, Pen, Trash2, Plus, Settings2, Grid3X3, GripHorizontal
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { ColorWheel } from './ColorWheel';
 
 interface CanvasEditorProps {
   content: string;
@@ -24,27 +24,19 @@ interface Stroke {
 }
 
 const PRESET_COLORS = [
-  '#000000', // Black
-  '#ef4444', // Red
-  '#f59e0b', // Amber
-  '#22c55e', // Green
-  '#10b981', // Emerald
-  '#06b6d4', // Cyan
-  '#3b82f6', // Blue
-  '#6366f1', // Indigo
-  '#8b5cf6', // Violet
-  '#d946ef', // Fuchsia
-  '#ec4899', // Pink
-  '#ffffff', // White
+  '#000000', '#ef4444', '#f59e0b', '#22c55e', 
+  '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', 
+  '#d946ef', '#ec4899', '#ffffff', '#9ca3af'
 ];
 
 export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, theme }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null); // New wrapper ref
   
   // State
   const [strokes, setStrokes] = useState<Stroke[]>([]);
-  // Use history state for Undo logic
+  const strokesRef = useRef<Stroke[]>([]); 
   const [history, setHistory] = useState<Stroke[][]>([]);
   const [historyStep, setHistoryStep] = useState(0);
   
@@ -52,23 +44,35 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   const [currentTool, setCurrentTool] = useState<'pen' | 'eraser'>('pen');
   const [currentColor, setCurrentColor] = useState(theme === 'dark' ? '#ffffff' : '#000000');
   const [currentWidth, setCurrentWidth] = useState(3);
+  const [showGrid, setShowGrid] = useState(true);
   
-  // Modal State
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  // Load content
+  // Toolbar Dragging State
+  const [toolbarPos, setToolbarPos] = useState<{x: number, y: number} | null>(null);
+  const [isDraggingToolbar, setIsDraggingToolbar] = useState(false);
+  const toolbarDragOffset = useRef({ x: 0, y: 0 });
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
+  // ... (Sync ref and Data Loading effects unchanged) ...
+  // Sync ref
+  useEffect(() => { strokesRef.current = strokes; }, [strokes]);
+
+  // Data Loading
   useEffect(() => {
     try {
       if (content) {
         const loadedStrokes = JSON.parse(content);
         setStrokes(loadedStrokes);
-        // Only init history if it's empty to avoid overwriting internal undo stack on every prop change.
+        strokesRef.current = loadedStrokes;
         if (history.length === 0) {
           setHistory([loadedStrokes]);
           setHistoryStep(0);
         }
       } else {
         setStrokes([]);
+        strokesRef.current = [];
         if (history.length === 0) {
            setHistory([[]]);
            setHistoryStep(0);
@@ -77,55 +81,38 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     } catch (e) {
       console.error("Failed to load canvas content", e);
       setStrokes([]);
+      strokesRef.current = [];
     }
   }, [content]); 
 
-  // Handle Resize
-  const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
-  
-  useEffect(() => {
-    const handleResize = () => {
-      if (containerRef.current) {
-        setDimensions({
-          width: containerRef.current.offsetWidth,
-          height: Math.max(containerRef.current.offsetHeight, 600)
-        });
-      }
-    };
-    
-    window.addEventListener('resize', handleResize);
-    handleResize();
-    
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
+  // ... (Drawing and Resizing logic unchanged) ...
   // Drawing Logic
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    
-    // Clear canvas
+
+    const currentStrokes = strokesRef.current;
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
+    ctx.restore();
+
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     
-    strokes.forEach(stroke => {
+    currentStrokes.forEach(stroke => {
       if (stroke.points.length < 1) return;
-      
       ctx.beginPath();
       ctx.lineWidth = stroke.width;
-      
       if (stroke.type === 'eraser') {
         ctx.globalCompositeOperation = 'destination-out';
       } else {
         ctx.globalCompositeOperation = 'source-over';
         ctx.strokeStyle = stroke.color;
       }
-      
       ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
       for (let i = 1; i < stroke.points.length; i++) {
         ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
@@ -133,81 +120,139 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       ctx.stroke();
     });
     
-    // Reset composite operation
     ctx.globalCompositeOperation = 'source-over';
-  }, [strokes]);
+  }, []); 
 
+  // Resizing Logic
   useEffect(() => {
-    draw();
-  }, [draw, dimensions]);
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
 
-  // Interaction Handlers
-  const getPoint = (e: React.MouseEvent | React.TouchEvent): Point => {
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        const dpr = window.devicePixelRatio || 1;
+        const targetWidth = width * dpr;
+        const targetHeight = height * dpr;
+
+        if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
+            canvas.style.width = `${width}px`;
+            canvas.style.height = `${height}px`;
+            const ctx = canvas.getContext('2d');
+            if (ctx) ctx.scale(dpr, dpr);
+            requestAnimationFrame(draw);
+        }
+      }
+    });
+    resizeObserver.observe(container);
+    return () => resizeObserver.disconnect();
+  }, [draw]);
+
+  useEffect(() => { requestAnimationFrame(draw); }, [strokes, draw]);
+
+  // ... (Pointer Events unchanged) ...
+  // Pointer Events (Drawing)
+  const getPoint = (e: React.PointerEvent): Point => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
-    
     const rect = canvas.getBoundingClientRect();
-    let clientX, clientY;
-    
-    if ('touches' in e) {
-      clientX = e.touches[0].clientX;
-      clientY = e.touches[0].clientY;
-    } else {
-      clientX = (e as React.MouseEvent).clientX;
-      clientY = (e as React.MouseEvent).clientY;
-    }
-    
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
-    };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
-  const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
-    if (e.cancelable) e.preventDefault(); // Prevent scrolling on touch
+  const handlePointerDown = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsDrawing(true);
-    const point = getPoint(e);
-    
-    const newStroke: Stroke = {
-      points: [point],
+    setStrokes(prev => [...prev, {
+      points: [getPoint(e)],
       color: currentColor,
       width: currentWidth,
       type: currentTool
-    };
-    
-    setStrokes(prev => [...prev, newStroke]);
+    }]);
   };
 
-  const drawMove = (e: React.MouseEvent | React.TouchEvent) => {
+  const handlePointerMove = (e: React.PointerEvent) => {
     if (!isDrawing) return;
-    if (e.cancelable) e.preventDefault();
-    
     const point = getPoint(e);
-    
     setStrokes(prev => {
-      const lastStroke = { ...prev[prev.length - 1] };
-      lastStroke.points = [...lastStroke.points, point];
-      const newStrokes = [...prev.slice(0, -1), lastStroke];
-      return newStrokes;
+      const last = prev[prev.length - 1];
+      if (!last) return prev;
+      return [...prev.slice(0, -1), { ...last, points: [...last.points, point] }];
     });
   };
 
-  const stopDrawing = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
     if (!isDrawing) return;
     setIsDrawing(false);
-    
-    // Add to history
-    // When drawing new stroke, discard future history
+    e.currentTarget.releasePointerCapture(e.pointerId);
     const newHistory = history.slice(0, historyStep + 1);
     newHistory.push(strokes);
     setHistory(newHistory);
     setHistoryStep(newHistory.length - 1);
-    
-    // Save to parent
     onChange(JSON.stringify(strokes));
   };
 
-  // Toolbar Actions
+  // Toolbar Dragging Logic
+  const handleToolbarDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    // e.preventDefault(); // Removed to allow button clicks if necessary, but capture handles dragging
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setIsDraggingToolbar(true);
+    
+    const rect = e.currentTarget.getBoundingClientRect();
+    toolbarDragOffset.current = {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top
+    };
+  };
+
+  const handleToolbarMove = (e: React.PointerEvent) => {
+    if (!isDraggingToolbar) return;
+    e.stopPropagation();
+    
+    const wrapperRect = wrapperRef.current?.getBoundingClientRect();
+    if (!wrapperRect) return;
+
+    // Calculate position relative to the wrapper container
+    const newX = e.clientX - toolbarDragOffset.current.x - wrapperRect.left;
+    const newY = e.clientY - toolbarDragOffset.current.y - wrapperRect.top;
+    
+    setToolbarPos({ x: newX, y: newY });
+  };
+
+  const handleToolbarUp = (e: React.PointerEvent) => {
+    setIsDraggingToolbar(false);
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    
+    const wrapperRect = wrapperRef.current?.getBoundingClientRect();
+    if (toolbarPos && wrapperRect) {
+      const containerW = wrapperRect.width;
+      const containerH = wrapperRect.height;
+      const toolbarRect = toolbarRef.current?.getBoundingClientRect();
+      const width = toolbarRect?.width || 60;
+      const height = toolbarRect?.height || 300;
+      const padding = 16;
+
+      let snapX = toolbarPos.x;
+      let snapY = toolbarPos.y;
+
+      // Snap to nearest vertical edge of the CONTAINER
+      if (snapX + width / 2 < containerW / 2) {
+        snapX = padding;
+      } else {
+        snapX = containerW - width - padding;
+      }
+
+      // Clamp Y within container
+      snapY = Math.max(padding, Math.min(snapY, containerH - height - padding));
+
+      setToolbarPos({ x: snapX, y: snapY });
+    }
+  };
+
+  // Tools
   const handleUndo = () => {
     if (historyStep > 0) {
       const prevStep = historyStep - 1;
@@ -230,135 +275,192 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
 
   const isCustomColor = !PRESET_COLORS.includes(currentColor);
 
+  // Determine Dock Side for Settings Panel
+  // Check against center of wrapper
+  const wrapperW = wrapperRef.current?.getBoundingClientRect().width || window.innerWidth;
+  const wrapperH = wrapperRef.current?.getBoundingClientRect().height || window.innerHeight;
+  
+  const isDockedLeft = toolbarPos ? toolbarPos.x < wrapperW / 2 : true; 
+  const isDockedTop = toolbarPos ? toolbarPos.y < wrapperH / 2 : true;
+
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900 relative">
+    <div ref={wrapperRef} className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-900 relative">
       
-      {/* TOP TOOLBAR (Colors) */}
-      <div className="flex-none px-6 py-3 bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 flex items-center gap-4 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-         <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
-           <Palette className="w-3 h-3" /> Color
-         </span>
-         
-         <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 shrink-0"></div>
-
-         <div className="flex items-center gap-2">
-            {PRESET_COLORS.map(c => (
-               <button
-                 key={c}
-                 onClick={() => setCurrentColor(c)}
-                 className={`shrink-0 w-6 h-6 rounded-full border border-slate-200 dark:border-slate-600 shadow-sm transition-transform hover:scale-110 ${
-                    currentColor === c ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900 scale-110' : ''
-                 }`}
-                 style={{ backgroundColor: c }}
-                 title={c}
-               />
-            ))}
-            
-            {/* Custom Picker */}
-            <div className="relative group shrink-0 ml-1">
-              <div 
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-white shadow-sm transition-transform hover:scale-105 ${
-                  isCustomColor 
-                    ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900 scale-110' 
-                    : ''
-                }`}
-                style={{ 
-                  background: isCustomColor 
-                    ? currentColor 
-                    : 'linear-gradient(to bottom right, #6366f1, #a855f7, #ec4899)' 
-                }}
-              >
-                 {isCustomColor ? null : <Plus className="w-3 h-3" />}
-              </div>
-              <input 
-                 type="color" 
-                 value={currentColor}
-                 onChange={(e) => setCurrentColor(e.target.value)}
-                 className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                 title="Custom Color"
-              />
-            </div>
-         </div>
-      </div>
-
-      {/* Canvas Container */}
+      {/* Canvas Container (Overflow Hidden here to prevent canvas spill, but allow toolbar popovers) */}
       <div 
         ref={containerRef}
-        className="flex-1 overflow-hidden relative cursor-crosshair touch-none bg-[url('https://www.transparenttextures.com/patterns/graphy.png')] bg-white dark:bg-[#1a1a1a]"
+        className={`flex-1 relative overflow-hidden cursor-crosshair touch-none bg-white dark:bg-[#1a1a1a] transition-colors
+          ${showGrid ? 'bg-[size:20px_20px] bg-[image:radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[image:radial-gradient(#334155_1px,transparent_1px)]' : ''}
+        `}
       >
         <canvas
           ref={canvasRef}
-          width={dimensions.width}
-          height={dimensions.height}
-          onMouseDown={startDrawing}
-          onMouseMove={drawMove}
-          onMouseUp={stopDrawing}
-          onMouseLeave={stopDrawing}
-          onTouchStart={startDrawing}
-          onTouchMove={drawMove}
-          onTouchEnd={stopDrawing}
-          className="block touch-none"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          className="block touch-none absolute top-0 left-0"
+          style={{ touchAction: 'none' }}
         />
       </div>
 
-      {/* FLOATING LEFT TOOLBAR (Tools + Width) */}
-      <div className="absolute left-4 top-1/2 -translate-y-1/2 flex flex-col gap-4 p-3 bg-white/90 dark:bg-slate-800/90 backdrop-blur-sm border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl z-10 transition-all">
+      {/* COMPACT FLOATING TOOLBAR (Draggable) */}
+      <div 
+        ref={toolbarRef}
+        onPointerDown={handleToolbarDown}
+        onPointerMove={handleToolbarMove}
+        onPointerUp={handleToolbarUp}
+        className={`absolute z-50 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-2xl transition-all duration-200
+          rounded-2xl p-2 flex flex-col gap-2 touch-none select-none cursor-move
+          ${!toolbarPos ? 'top-4 left-4' : ''}
+        `}
+        style={toolbarPos ? { 
+          left: toolbarPos.x, 
+          top: toolbarPos.y, 
+          bottom: 'auto', 
+          transform: 'none',
+          transition: isDraggingToolbar ? 'none' : 'all 0.3s cubic-bezier(0.25, 1, 0.5, 1)' // Snap animation
+        } : {}}
+      >
+         {/* Drag Handle */}
+         <div className="w-full flex justify-center pb-1 opacity-50 hover:opacity-100 transition-opacity">
+            <GripHorizontal className="w-4 h-4 text-slate-400 dark:text-slate-500" />
+         </div>
+
          {/* Tools */}
          <div className="flex flex-col gap-2">
             <button 
-              onClick={() => setCurrentTool('pen')}
-              className={`p-2.5 rounded-xl transition-all ${currentTool === 'pen' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}`}
+              onClick={(e) => { e.stopPropagation(); setCurrentTool('pen'); }}
+              className={`p-3 rounded-xl transition-all ${currentTool === 'pen' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}`}
               title="Pen"
             >
               <Pen className="w-5 h-5" />
             </button>
             <button 
-              onClick={() => setCurrentTool('eraser')}
-              className={`p-2.5 rounded-xl transition-all ${currentTool === 'eraser' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}`}
+              onClick={(e) => { e.stopPropagation(); setCurrentTool('eraser'); }}
+              className={`p-3 rounded-xl transition-all ${currentTool === 'eraser' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}`}
               title="Eraser"
             >
               <Eraser className="w-5 h-5" />
             </button>
          </div>
 
-         <div className="h-px w-full bg-slate-200 dark:bg-slate-700"></div>
+         <div className="w-full h-px bg-slate-200 dark:bg-slate-700"></div>
 
-         {/* Vertical Width Slider */}
-         <div className="flex flex-col items-center gap-2 py-2">
-            <div 
-              className="rounded-full bg-slate-800 dark:bg-slate-200 transition-all duration-200"
-              style={{ width: currentWidth, height: currentWidth, minWidth: 4, minHeight: 4, maxWidth: 20, maxHeight: 20 }}
-            />
-            
-            <div className="h-32 flex items-center justify-center w-8">
-               <input 
-                  type="range" 
-                  min="1" 
-                  max="20" 
-                  value={currentWidth} 
-                  onChange={(e) => setCurrentWidth(parseInt(e.target.value))}
-                  className="w-32 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600 -rotate-90 origin-center transition-all"
-                  style={{ touchAction: 'none' }}
-               />
-            </div>
+         {/* Settings Toggle (Preview) */}
+         <div className="relative">
+           <button
+             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); }}
+             className={`w-full p-2 rounded-xl transition-all flex items-center justify-center
+               ${isSettingsOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 ring-2 ring-indigo-500' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}
+             `}
+             title="Settings"
+           >
+             <div 
+               className="rounded-full border border-slate-200 dark:border-slate-600 shadow-sm"
+               style={{ 
+                 width: Math.max(12, Math.min(24, currentWidth + 4)), 
+                 height: Math.max(12, Math.min(24, currentWidth + 4)),
+                 backgroundColor: currentColor
+               }}
+             />
+           </button>
+
+            {/* SETTINGS PANEL (Nested Popover) */}
+            {isSettingsOpen && (
+              <div 
+                className={`absolute z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-4 flex flex-col gap-4 w-72 cursor-default
+                   ${isDockedLeft ? 'left-full ml-4' : 'right-full mr-4'}
+                   ${isDockedTop ? 'top-0' : 'bottom-0'}
+                `}
+                onPointerDown={(e) => e.stopPropagation()} // Allow interaction with panel without dragging toolbar
+              >
+                 {/* Grid Toggle */}
+                 <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
+                      <Grid3X3 className="w-4 h-4" />
+                      <span>Grid</span>
+                    </div>
+                    <button 
+                      onClick={() => setShowGrid(!showGrid)}
+                      className={`w-10 h-5 rounded-full transition-colors relative ${showGrid ? 'bg-indigo-500' : 'bg-slate-200 dark:bg-slate-600'}`}
+                    >
+                      <div className={`absolute top-1 left-1 w-3 h-3 bg-white rounded-full transition-transform ${showGrid ? 'translate-x-5' : ''}`} />
+                    </button>
+                 </div>
+
+                 <div className="h-px w-full bg-slate-100 dark:bg-slate-700"></div>
+
+                 {/* Width Slider */}
+                 <div className="flex flex-col gap-2">
+                    <div className="flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span>Width</span>
+                      <span>{currentWidth}px</span>
+                    </div>
+                    <input 
+                      type="range" 
+                      min="1" 
+                      max="30" 
+                      value={currentWidth} 
+                      onChange={(e) => setCurrentWidth(parseInt(e.target.value))}
+                      className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                    />
+                 </div>
+
+                 <div className="h-px w-full bg-slate-100 dark:bg-slate-700"></div>
+
+                 {/* Colors */}
+                 <div className="grid grid-cols-6 gap-2">
+                    {PRESET_COLORS.map(c => (
+                      <button
+                        key={c}
+                        onClick={() => { setCurrentColor(c); }}
+                        className={`w-8 h-8 rounded-full border border-slate-100 dark:border-slate-600 shadow-sm hover:scale-110 transition-transform ${currentColor === c ? 'ring-2 ring-offset-1 ring-indigo-500 dark:ring-offset-slate-800 scale-110' : ''}`}
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                 </div>
+                 
+                 {/* Custom Color Input (Restored) */}
+                 <div className="flex items-center gap-2 mt-1">
+                    <div className="flex-1 h-px bg-slate-100 dark:bg-slate-700"></div>
+                    <span className="text-[10px] uppercase text-slate-400 font-bold">Custom</span>
+                    <div className="flex-1 h-px bg-slate-100 dark:bg-slate-700"></div>
+                 </div>
+                 <div className="flex items-center gap-2">
+                   <div className="relative flex-1 h-9 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-600">
+                     <input 
+                       type="color" 
+                       value={currentColor}
+                       onChange={(e) => setCurrentColor(e.target.value)}
+                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                     />
+                     <div className="w-full h-full flex items-center justify-center font-mono text-xs text-slate-600 dark:text-slate-300" style={{ backgroundColor: currentColor }}>
+                        <span className="bg-black/20 px-1 rounded text-white">{currentColor}</span>
+                     </div>
+                   </div>
+                 </div>
+              </div>
+            )}
+
          </div>
 
-         <div className="h-px w-full bg-slate-200 dark:bg-slate-700"></div>
+         <div className="w-full h-px bg-slate-200 dark:bg-slate-700"></div>
 
          {/* Actions */}
          <div className="flex flex-col gap-2">
             <button 
-              onClick={handleUndo} 
+              onClick={(e) => { e.stopPropagation(); handleUndo(); }}
               disabled={historyStep <= 0}
-              className="p-2.5 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-              title="Revert"
+              className="p-3 text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+              title="Undo"
             >
               <Undo className="w-5 h-5" />
             </button>
             <button 
-              onClick={() => setIsClearModalOpen(true)} 
-              className="p-2.5 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-xl transition-colors"
-              title="Clear Canvas"
+              onClick={() => setIsClearModalOpen(true)}
+              className="p-3 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-xl transition-colors"
+              title="Clear"
             >
               <Trash2 className="w-5 h-5" />
             </button>
