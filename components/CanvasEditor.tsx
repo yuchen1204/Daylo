@@ -46,11 +46,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   const [currentTool, setCurrentTool] = useState<'pen' | 'eraser'>('pen');
   const [currentColor, setCurrentColor] = useState(theme === 'dark' ? '#ffffff' : '#000000');
   const [currentWidth, setCurrentWidth] = useState(3);
-  const [showGrid, setShowGrid] = useState(true);
+  const [backgroundMode, setBackgroundMode] = useState<'grid' | 'transparent' | 'white' | 'black'>('grid');
   
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
 
   // Toolbar Dragging State
   const [toolbarPos, setToolbarPos] = useState<{x: number, y: number} | null>(null);
@@ -281,7 +280,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     a.download = `drawing-${new Date().toISOString().slice(0, 10)}.daylo.json`;
     a.click();
     URL.revokeObjectURL(url);
-    setIsFileMenuOpen(false);
+    setIsSettingsOpen(false);
   };
 
   const handleExportPNG = () => {
@@ -314,8 +313,17 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     if (!ctx) return;
 
     // Fill Background
-    ctx.fillStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
-    ctx.fillRect(0, 0, width, height);
+    if (backgroundMode !== 'transparent') {
+        if (backgroundMode === 'black') {
+            ctx.fillStyle = '#000000';
+        } else if (backgroundMode === 'white') {
+            ctx.fillStyle = '#ffffff';
+        } else {
+            // Grid mode (default theme background)
+            ctx.fillStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
+        }
+        ctx.fillRect(0, 0, width, height);
+    }
 
     // Translate to fit content
     ctx.translate(-minX, -minY);
@@ -328,9 +336,17 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       ctx.beginPath();
       ctx.lineWidth = stroke.width;
       if (stroke.type === 'eraser') {
-        // Eraser on exported image: draw background color
-        ctx.strokeStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
+        // Eraser logic for export
+        if (backgroundMode === 'transparent') {
+            ctx.globalCompositeOperation = 'destination-out';
+        } else {
+            // Simulate eraser by drawing background color
+            if (backgroundMode === 'black') ctx.strokeStyle = '#000000';
+            else if (backgroundMode === 'white') ctx.strokeStyle = '#ffffff';
+            else ctx.strokeStyle = theme === 'dark' ? '#1a1a1a' : '#ffffff';
+        }
       } else {
+        ctx.globalCompositeOperation = 'source-over';
         ctx.strokeStyle = stroke.color;
       }
       ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
@@ -346,7 +362,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
     a.href = url;
     a.download = `drawing-${new Date().toISOString().slice(0, 10)}.png`;
     a.click();
-    setIsFileMenuOpen(false);
+    setIsSettingsOpen(false);
   };
 
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -372,7 +388,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       }
     };
     reader.readAsText(file);
-    setIsFileMenuOpen(false);
+    setIsSettingsOpen(false);
     // Reset input
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -384,6 +400,18 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
   
   const isDockedLeft = toolbarPos ? toolbarPos.x < wrapperW / 2 : true; 
   const isDockedTop = toolbarPos ? toolbarPos.y < wrapperH / 2 : true;
+
+  // Dynamic Background Class
+  let bgClass = '';
+  if (backgroundMode === 'grid') {
+      bgClass = 'bg-white dark:bg-[#1a1a1a] bg-[size:20px_20px] bg-[image:radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[image:radial-gradient(#334155_1px,transparent_1px)]';
+  } else if (backgroundMode === 'transparent') {
+      bgClass = 'bg-[#f0f0f0] dark:bg-[#2a2a2a] [background-image:linear-gradient(45deg,#e5e5e5_25%,transparent_25%,transparent_75%,#e5e5e5_75%,#e5e5e5),linear-gradient(45deg,#e5e5e5_25%,transparent_25%,transparent_75%,#e5e5e5_75%,#e5e5e5)] [background-size:20px_20px] [background-position:0_0,10px_10px] dark:[background-image:linear-gradient(45deg,#333_25%,transparent_25%,transparent_75%,#333_75%,#333),linear-gradient(45deg,#333_25%,transparent_25%,transparent_75%,#333_75%,#333)]';
+  } else if (backgroundMode === 'white') {
+      bgClass = 'bg-white';
+  } else if (backgroundMode === 'black') {
+      bgClass = 'bg-black';
+  }
 
   return (
     <div ref={wrapperRef} className="flex flex-col h-full w-full bg-slate-50 dark:bg-slate-900 relative">
@@ -400,9 +428,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
       {/* Canvas Container */}
       <div 
         ref={containerRef}
-        className={`flex-1 relative overflow-hidden cursor-crosshair touch-none bg-white dark:bg-[#1a1a1a] transition-colors
-          ${showGrid ? 'bg-[size:20px_20px] bg-[image:radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[image:radial-gradient(#334155_1px,transparent_1px)]' : ''}
-        `}
+        className={`flex-1 relative overflow-hidden cursor-crosshair touch-none transition-colors ${bgClass}`}
       >
         <canvas
           ref={canvasRef}
@@ -458,44 +484,10 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
 
          <div className="w-full h-px bg-slate-200 dark:bg-slate-700"></div>
 
-         {/* File Menu (New) */}
-         <div className="relative">
-            <button
-              onClick={(e) => { e.stopPropagation(); setIsFileMenuOpen(!isFileMenuOpen); setIsSettingsOpen(false); }}
-              className={`w-full p-3 rounded-xl transition-all flex items-center justify-center
-                ${isFileMenuOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 dark:text-slate-400'}
-              `}
-              title="Export / Import"
-            >
-               <FolderOpen className="w-5 h-5" />
-            </button>
-
-            {isFileMenuOpen && (
-               <div 
-                 className={`absolute z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-2 flex flex-col gap-1 w-48 cursor-default
-                    ${isDockedLeft ? 'left-full ml-4' : 'right-full mr-4'}
-                    ${isDockedTop ? 'top-0' : 'bottom-0'}
-                 `}
-                 onPointerDown={(e) => e.stopPropagation()}
-               >
-                  <button onClick={handleExportPNG} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                     <Image className="w-4 h-4" /> Export as PNG
-                  </button>
-                  <button onClick={handleExportJSON} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                     <FileJson className="w-4 h-4" /> Export as JSON
-                  </button>
-                  <div className="h-px bg-slate-100 dark:bg-slate-700 my-1" />
-                  <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-3 px-3 py-2.5 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition-colors text-left">
-                     <Upload className="w-4 h-4" /> Import JSON
-                  </button>
-               </div>
-            )}
-         </div>
-
          {/* Settings Toggle */}
          <div className="relative">
            <button
-             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); setIsFileMenuOpen(false); }}
+             onClick={(e) => { e.stopPropagation(); setIsSettingsOpen(!isSettingsOpen); }}
              className={`w-full p-2 rounded-xl transition-all flex items-center justify-center
                ${isSettingsOpen ? 'bg-indigo-50 dark:bg-indigo-900/30 ring-2 ring-indigo-500' : 'hover:bg-slate-100 dark:hover:bg-slate-700'}
              `}
@@ -511,7 +503,7 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
              />
            </button>
 
-            {/* SETTINGS PANEL */}
+            {/* SETTINGS PANEL (Nested Popover) */}
             {isSettingsOpen && (
               <div 
                 className={`absolute z-[60] bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-xl rounded-2xl p-4 flex flex-col gap-4 w-72 cursor-default
@@ -520,18 +512,39 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
                 `}
                 onPointerDown={(e) => e.stopPropagation()} 
               >
-                 {/* Grid Toggle */}
-                 <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
-                      <Grid3X3 className="w-4 h-4" />
-                      <span>Grid</span>
+                 {/* Background Section */}
+                 <div>
+                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Background</div>
+                    <div className="grid grid-cols-4 gap-2">
+                       <button 
+                         onClick={() => setBackgroundMode('grid')}
+                         className={`h-8 rounded-lg border flex items-center justify-center ${backgroundMode === 'grid' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600' : 'border-slate-200 dark:border-slate-600 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                         title="Grid"
+                       >
+                          <Grid3X3 className="w-4 h-4" />
+                       </button>
+                       <button 
+                         onClick={() => setBackgroundMode('transparent')}
+                         className={`h-8 rounded-lg border flex items-center justify-center ${backgroundMode === 'transparent' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600' : 'border-slate-200 dark:border-slate-600 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                         title="Transparent"
+                       >
+                          <div className="w-4 h-4 border border-slate-300 dark:border-slate-500 bg-[url(https://www.transparenttextures.com/patterns/checkerboard-cross-hatch.png)] opacity-50"></div>
+                       </button>
+                       <button 
+                         onClick={() => setBackgroundMode('white')}
+                         className={`h-8 rounded-lg border flex items-center justify-center ${backgroundMode === 'white' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600' : 'border-slate-200 dark:border-slate-600 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                         title="White"
+                       >
+                          <div className="w-4 h-4 bg-white border border-slate-200 rounded-sm"></div>
+                       </button>
+                       <button 
+                         onClick={() => setBackgroundMode('black')}
+                         className={`h-8 rounded-lg border flex items-center justify-center ${backgroundMode === 'black' ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600' : 'border-slate-200 dark:border-slate-600 text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                         title="Black"
+                       >
+                          <div className="w-4 h-4 bg-black border border-slate-700 rounded-sm"></div>
+                       </button>
                     </div>
-                    <button 
-                      onClick={() => setShowGrid(!showGrid)}
-                      className={`w-10 h-5 rounded-full transition-colors relative ${showGrid ? 'bg-indigo-500' : 'bg-slate-200 dark:bg-slate-600'}`}
-                    >
-                      <div className={`absolute top-1 left-1 w-3 h-3 bg-white rounded-full transition-transform ${showGrid ? 'translate-x-5' : ''}`} />
-                    </button>
                  </div>
 
                  <div className="h-px w-full bg-slate-100 dark:bg-slate-700"></div>
@@ -584,6 +597,24 @@ export const CanvasEditor: React.FC<CanvasEditorProps> = ({ content, onChange, t
                         <span className="bg-black/20 px-1 rounded text-white">{currentColor}</span>
                      </div>
                    </div>
+                 </div>
+
+                 <div className="h-px w-full bg-slate-100 dark:bg-slate-700"></div>
+
+                 {/* File Actions */}
+                 <div>
+                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">File</div>
+                    <div className="flex flex-col gap-1">
+                      <button onClick={handleExportPNG} className="flex items-center gap-3 px-2 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors text-left">
+                         <Image className="w-4 h-4" /> Export as PNG
+                      </button>
+                      <button onClick={handleExportJSON} className="flex items-center gap-3 px-2 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors text-left">
+                         <FileJson className="w-4 h-4" /> Export as JSON
+                      </button>
+                      <button onClick={() => fileInputRef.current?.click()} className="flex items-center gap-3 px-2 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors text-left">
+                         <Upload className="w-4 h-4" /> Import JSON
+                      </button>
+                    </div>
                  </div>
               </div>
             )}
