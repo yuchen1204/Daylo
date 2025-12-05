@@ -8,6 +8,7 @@ export interface Note {
   tags: string[];
   format: 'markdown' | 'txt' | 'canvas' | 'mindmap';
   isPinned?: boolean;
+  order?: number;
 }
 
 export interface NoteHistoryEntry {
@@ -21,6 +22,7 @@ export interface Notebook {
   id: string;
   name: string;
   createdAt: number;
+  order?: number;
 }
 
 export type NoteFormat = 'markdown' | 'txt' | 'canvas' | 'mindmap';

@@ -14,7 +14,9 @@ import {
   saveNotebook,
   deleteNotebook,
   createNewNotebook,
-  getNoteHistory
+  getNoteHistory,
+  updateNoteOrder,
+  updateNotebookOrder
 } from './services/storage';
 
 export const App: React.FC = () => {
@@ -97,6 +99,37 @@ export const App: React.FC = () => {
   }, [activeNoteId, notes]); // Reload when notes change (which implies potential save/history update)
 
   // --- Actions ---
+
+  const handleReorderNotebooks = async (newOrder: Notebook[]) => {
+    setNotebooks(newOrder); // Optimistic
+    await updateNotebookOrder(newOrder);
+  };
+
+  const handleReorderNotes = async (newOrder: Note[]) => {
+    // newOrder contains only the reordered subset (notes of one notebook)
+    // We need to merge this back into the main notes array
+    setNotes(prev => {
+      // Create a map of reordered notes for fast lookup
+      const reorderedMap = new Map(newOrder.map(n => [n.id, n]));
+      
+      // Map over previous notes: if it's in the reordered set, use the new one (with updated order potentially implied by index in newOrder?)
+      // Actually, the storage update function takes the array and assigns index as order.
+      // We should respect the order of `newOrder` for those specific notes.
+      
+      // Better strategy:
+      // 1. Filter out the notes that are in the reordered set from `prev`.
+      // 2. Insert the reordered notes? No, that changes global order.
+      // The global `notes` state is just a flat list.
+      // We should update the objects in `prev` that match `newOrder` with their new state (if any changed).
+      // But `updateNoteOrder` in storage assigns `order` property.
+      
+      // Let's trust the `newOrder` array has the correct objects.
+      // We just need to replace the objects in `prev` with the ones from `newOrder`.
+      
+      return prev.map(n => reorderedMap.get(n.id) || n);
+    });
+    await updateNoteOrder(newOrder);
+  };
 
   const handleCreateNotebook = async (name: string) => {
     const newNotebook = createNewNotebook(name);
@@ -221,6 +254,8 @@ export const App: React.FC = () => {
           onDeleteNote={handleDeleteNote}
           onCreateNotebook={handleCreateNotebook}
           onDeleteNotebook={handleDeleteNotebook}
+          onReorderNotebooks={handleReorderNotebooks}
+          onReorderNotes={handleReorderNotes}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           isOpen={isSidebarOpen}

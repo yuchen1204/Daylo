@@ -18,11 +18,33 @@ import {
   History,
   Pin,
   Tag,
-  Network
+  Network,
+  GripVertical
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { HistoryCompareModal } from './HistoryCompareModal';
 import { getTagColor } from '../constants';
+import { 
+  DndContext, 
+  closestCenter, 
+  KeyboardSensor, 
+  PointerSensor, 
+  useSensor, 
+  useSensors, 
+  DragEndEvent,
+  TouchSensor,
+  MouseSensor
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+// ... (Imports remain similar)
 
 interface SidebarProps {
   notebooks: Notebook[];
@@ -33,6 +55,8 @@ interface SidebarProps {
   onDeleteNote: (id: string) => void;
   onCreateNotebook: (name: string) => void;
   onDeleteNotebook: (id: string) => void;
+  onReorderNotebooks: (notebooks: Notebook[]) => void;
+  onReorderNotes: (notes: Note[]) => void;
   searchTerm: string;
   onSearchChange: (term: string) => void;
   isOpen: boolean;
@@ -50,15 +74,163 @@ interface DeleteState {
   name: string;
 }
 
+// --- Sortable Components ---
+
+interface SortableNotebookTriggerProps {
+  notebook: Notebook;
+  expanded: boolean;
+  onToggle: () => void;
+  onCreateSpecial: (format: 'canvas' | 'mindmap', e: React.MouseEvent) => void;
+  onCreateNote: () => void;
+  onDelete: (e: React.MouseEvent) => void;
+  noteCount: number;
+  disabled?: boolean;
+}
+
+function SortableNotebookTrigger({ 
+  notebook, expanded, onToggle, onCreateSpecial, onCreateNote, onDelete, noteCount, disabled 
+}: SortableNotebookTriggerProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id: notebook.id, disabled });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    position: 'relative' as const,
+    zIndex: isDragging ? 50 : 'auto',
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="group flex items-center justify-between py-1 px-2 rounded-md hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors">
+      {/* Drag Handle */}
+      {!disabled && (
+        <div 
+            {...attributes} 
+            {...listeners} 
+            className="mr-1 p-1 text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-400 cursor-grab active:cursor-grabbing touch-none"
+        >
+            <GripVertical className="w-3.5 h-3.5" />
+        </div>
+      )}
+
+      <button 
+          className="flex items-center gap-2 flex-1 text-left overflow-hidden cursor-pointer"
+          onClick={onToggle}
+      >
+          {expanded ? (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          )}
+          <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{notebook.name}</span>
+          <span className="text-xs text-slate-400">({noteCount})</span>
+      </button>
+      
+      {/* Action Buttons */}
+      <div className={`flex items-center transition-opacity ${expanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+          <button 
+            onClick={(e) => onCreateSpecial('mindmap', e)}
+            className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors mr-0.5"
+            title="New MindMap"
+          >
+            <Network className="w-3.5 h-3.5" />
+          </button>
+          <button 
+            onClick={(e) => onCreateSpecial('canvas', e)}
+            className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 transition-colors mr-0.5"
+            title="New Canvas"
+          >
+            <Palette className="w-3.5 h-3.5" />
+          </button>
+          <button 
+            onClick={onCreateNote}
+            className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            title="New Text Note"
+          >
+            <Plus className="w-3.5 h-3.5" />
+          </button>
+          <button 
+            onClick={onDelete}
+            className="p-1 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+            title="Delete Notebook"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+      </div>
+    </div>
+  );
+}
+
+interface SortableNoteItemProps {
+  note: Note;
+  isActive: boolean;
+  onSelect: () => void;
+  onRequestDelete: (e: React.MouseEvent) => void;
+  disabled?: boolean;
+}
+
+function SortableNoteItem({ note, isActive, onSelect, onRequestDelete, disabled }: SortableNoteItemProps) {
+    const {
+      attributes,
+      listeners,
+      setNodeRef,
+      transform,
+      transition,
+      isDragging
+    } = useSortable({ id: note.id, disabled });
+  
+    const style = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+      opacity: isDragging ? 0.5 : 1,
+      position: 'relative' as const,
+      zIndex: isDragging ? 50 : 'auto',
+    };
+
+    return (
+        <li ref={setNodeRef} style={style} className="flex items-stretch group">
+            {!disabled && (
+                <div 
+                    {...attributes} 
+                    {...listeners}
+                    className="flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none text-slate-300 dark:text-slate-600 hover:text-slate-500 dark:hover:text-slate-400"
+                >
+                    <GripVertical className="w-3 h-3" />
+                </div>
+            )}
+            <div className="flex-1 min-w-0">
+                 <NoteItem 
+                    note={note} 
+                    isActive={isActive} 
+                    onSelect={onSelect} 
+                    onRequestDelete={onRequestDelete} 
+                    // Remove pointerDown stopPropagation from NoteItem if it exists, handled by separate handle now
+                 />
+            </div>
+        </li>
+    );
+}
+
+
 export const Sidebar: React.FC<SidebarProps> = ({
   notebooks,
   notes,
   activeNoteId,
   onSelectNote,
+  // ... other props
   onCreateNote,
   onDeleteNote,
   onCreateNotebook,
   onDeleteNotebook,
+  onReorderNotebooks,
+  onReorderNotes,
   searchTerm,
   onSearchChange,
   isOpen,
@@ -88,6 +260,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [isTagsExpanded, setIsTagsExpanded] = useState(true);
 
+  // DnD Sensors - Use Mouse and Touch with delay/tolerance to handle clicks vs drags
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+        activationConstraint: {
+            distance: 5, // 5px movement to start drag
+        }
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  // ... (Compute tags and Effects remain same)
   // Compute Unique Tags with Counts
   const tagStats = useMemo(() => {
     const counts = new Map<string, number>();
@@ -98,8 +283,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         });
       }
     });
-    
-    // Sort by count (desc), then alpha (asc)
     return Array.from(counts.entries())
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
@@ -121,6 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setExpandedNotebooks(newExpanded);
   };
 
+  // ... (Helper functions: startCreateNotebook, startCreateNote, etc. remain same)
   const startCreateNotebook = () => {
     setIsCreatingNotebook(true);
     setCreatingNoteInNotebookId(null);
@@ -131,7 +315,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setCreatingNoteInNotebookId(notebookId);
     setIsCreatingNotebook(false);
     setInputValue("");
-    // Ensure notebook is expanded
     const newExpanded = new Set(expandedNotebooks);
     newExpanded.add(notebookId);
     setExpandedNotebooks(newExpanded);
@@ -141,7 +324,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     e.stopPropagation();
     const title = format === 'canvas' ? "Untitled Canvas" : "Untitled MindMap";
     onCreateNote(notebookId, title, format);
-    // Ensure notebook is expanded
     const newExpanded = new Set(expandedNotebooks);
     newExpanded.add(notebookId);
     setExpandedNotebooks(newExpanded);
@@ -163,24 +345,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (type === 'notebook') {
         onCreateNotebook(inputValue.trim());
       } else if (type === 'note' && notebookId) {
-        // Parse extension if present
         let title = inputValue.trim();
         let format: 'markdown' | 'txt' | 'canvas' | 'mindmap' | undefined = undefined;
-        
-        if (title.endsWith('.md')) {
-          title = title.slice(0, -3);
-          format = 'markdown';
-        } else if (title.endsWith('.txt')) {
-          title = title.slice(0, -4);
-          format = 'txt';
-        } else if (title.endsWith('.canvas')) {
-          title = title.slice(0, -7);
-          format = 'canvas';
-        } else if (title.endsWith('.mm')) {
-          title = title.slice(0, -3);
-          format = 'mindmap';
-        }
-        
+        if (title.endsWith('.md')) { title = title.slice(0, -3); format = 'markdown'; } 
+        else if (title.endsWith('.txt')) { title = title.slice(0, -4); format = 'txt'; } 
+        else if (title.endsWith('.canvas')) { title = title.slice(0, -7); format = 'canvas'; } 
+        else if (title.endsWith('.mm')) { title = title.slice(0, -3); format = 'mindmap'; }
         onCreateNote(notebookId, title, format);
       }
       cancelCreation();
@@ -201,46 +371,147 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const handleConfirmDelete = () => {
     if (!deleteState) return;
-    
-    if (deleteState.type === 'notebook') {
-      onDeleteNotebook(deleteState.id);
-    } else {
-      onDeleteNote(deleteState.id);
-    }
+    if (deleteState.type === 'notebook') onDeleteNotebook(deleteState.id);
+    else onDeleteNote(deleteState.id);
     setDeleteState(null);
   };
 
-  // 1. First filter by Search Term
+  // ... (Filter logic same)
   const searchFilteredNotes = notes.filter(note => 
     (note.title && note.title.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (note.content && note.content.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  // 2. Then filter by Selected Tag (if any)
   const finalFilteredNotes = selectedTag 
     ? searchFilteredNotes.filter(n => n.tags && n.tags.includes(selectedTag))
     : searchFilteredNotes;
 
-  const filteredNotes = finalFilteredNotes.sort((a, b) => b.updatedAt - a.updatedAt);
+  const filteredNotes = finalFilteredNotes.sort((a, b) => {
+    if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
+    return b.updatedAt - a.updatedAt;
+  });
 
-  // Group notes by notebook
   const notebookGroups = notebooks.map(nb => ({
     ...nb,
     notes: filteredNotes.filter(n => n.notebookId === nb.id)
   }));
 
-  // Get Pinned Notes (only if not searching and not filtering by tag)
   const isSearching = searchTerm.length > 0;
   const isFilteringTags = !!selectedTag;
-  
-  const pinnedNotes = (!isSearching && !isFilteringTags) ? notes.filter(n => n.isPinned) : [];
+  const isDnDEnabled = !isSearching && !isFilteringTags; 
 
-  // Determine if we should show history
+  const pinnedNotes = isDnDEnabled ? notes.filter(n => n.isPinned) : [];
   const activeNote = notes.find(n => n.id === activeNoteId);
   const showHistoryPanel = activeNote && activeNote.format !== 'canvas' && activeNote.format !== 'mindmap';
 
+  // Drag End Handler
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    
+    if (!over || active.id === over.id) return;
+
+    // 1. Notebook Reordering
+    const activeNotebookIndex = notebooks.findIndex(nb => nb.id === active.id);
+    const overNotebookIndex = notebooks.findIndex(nb => nb.id === over.id);
+
+    if (activeNotebookIndex !== -1 && overNotebookIndex !== -1) {
+       const newOrder = arrayMove(notebooks, activeNotebookIndex, overNotebookIndex);
+       onReorderNotebooks(newOrder);
+       return;
+    }
+
+    // 2. Note Movement (Reorder or Move to different Notebook)
+    const activeNote = notes.find(n => n.id === active.id);
+    const overNote = notes.find(n => n.id === over.id);
+    const overNotebook = notebooks.find(nb => nb.id === over.id);
+
+    if (activeNote) {
+       let targetNotebookId: string | null = null;
+       let insertIndex = -1;
+
+       // Determine Target
+       if (overNote) {
+          targetNotebookId = overNote.notebookId;
+       } else if (overNotebook) {
+          targetNotebookId = overNotebook.id;
+          insertIndex = 0; // Drop on header -> Insert at top
+       }
+
+       if (targetNotebookId) {
+          const sourceNotebookId = activeNote.notebookId;
+          
+          // Get notes for Source and Target, SORTED by current order
+          const sortNotes = (n1: Note, n2: Note) => {
+             if (n1.order !== undefined && n2.order !== undefined) return n1.order - n2.order;
+             return n2.updatedAt - n1.updatedAt;
+          };
+
+          // Case A: Same Notebook (Reorder)
+          if (sourceNotebookId === targetNotebookId) {
+             const notebookNotes = notes
+                .filter(n => n.notebookId === sourceNotebookId)
+                .sort(sortNotes);
+             
+             const oldIndex = notebookNotes.findIndex(n => n.id === active.id);
+             const newIndex = overNote 
+                ? notebookNotes.findIndex(n => n.id === over.id)
+                : (insertIndex === 0 ? 0 : notebookNotes.length);
+
+             if (oldIndex !== -1 && newIndex !== -1) {
+                const reordered = arrayMove(notebookNotes, oldIndex, newIndex);
+                // Update order indices
+                const finalNotes = reordered.map((n, i) => ({ ...n, order: i }));
+                onReorderNotes(finalNotes);
+             }
+          } 
+          // Case B: Different Notebook (Move)
+          else {
+             const sourceNotes = notes
+                .filter(n => n.notebookId === sourceNotebookId && n.id !== active.id)
+                .sort(sortNotes);
+
+             const targetNotes = notes
+                .filter(n => n.notebookId === targetNotebookId)
+                .sort(sortNotes);
+
+             // Determine insertion index in target
+             if (insertIndex === -1 && overNote) {
+                const overIndex = targetNotes.findIndex(n => n.id === over.id);
+                // If dragging downwards, usually insert after? standard dnd logic is replace.
+                // simple logic: insert at overIndex.
+                insertIndex = overIndex >= 0 ? overIndex : targetNotes.length;
+             } else if (insertIndex === -1) {
+                 insertIndex = targetNotes.length;
+             }
+
+             // Update Active Note
+             const updatedActiveNote = { ...activeNote, notebookId: targetNotebookId };
+
+             // Insert into Target
+             targetNotes.splice(insertIndex, 0, updatedActiveNote);
+
+             // Re-index Source
+             const updatedSourceNotes = sourceNotes.map((n, i) => ({ ...n, order: i }));
+             
+             // Re-index Target
+             const updatedTargetNotes = targetNotes.map((n, i) => ({ ...n, order: i }));
+
+             // Combine and update
+             onReorderNotes([...updatedSourceNotes, ...updatedTargetNotes]);
+
+             // Auto-expand target notebook
+             if (!expandedNotebooks.has(targetNotebookId)) {
+                const newExpanded = new Set(expandedNotebooks);
+                newExpanded.add(targetNotebookId);
+                setExpandedNotebooks(newExpanded);
+             }
+          }
+       }
+    }
+  };
+
   return (
-    <>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <div 
         className={`
           fixed inset-y-0 left-0 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transform transition-transform duration-300 ease-in-out flex flex-col
@@ -249,24 +520,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         `}
         style={{ zIndex: 9999 }}
       >
-        {/* Header */}
+        {/* Header & Search remain same */}
         <div className="p-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
           <div className="flex items-center justify-between">
             <h1 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1.5 pl-2">
-               <Book className="w-3.5 h-3.5" />
-               Library
+               <Book className="w-3.5 h-3.5" /> Library
             </h1>
-            <button 
-               onClick={startCreateNotebook}
-               className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-               title="New Notebook"
-             >
+            <button onClick={startCreateNotebook} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="New Notebook">
                <FolderPlus className="w-4 h-4" />
              </button>
           </div>
         </div>
 
-        {/* Search */}
         <div className="p-3 shrink-0">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -280,259 +545,135 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
 
-        {/* Content Area - Flex Grow */}
+        {/* Content Area */}
         <div className="flex-1 overflow-y-auto px-2 min-h-0">
           {isSearching ? (
-            /* Search Results (Flat List) */
             <div>
                <h3 className="px-2 py-2 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Search Results</h3>
-               {filteredNotes.length === 0 ? (
-                  <div className="p-4 text-center text-slate-400 text-sm">No matches found.</div>
-               ) : (
+               {filteredNotes.length === 0 ? <div className="p-4 text-center text-slate-400 text-sm">No matches found.</div> : (
                   <ul className="space-y-0.5">
                     {filteredNotes.map(note => (
-                      <NoteItem 
-                        key={note.id} 
-                        note={note} 
-                        isActive={activeNoteId === note.id} 
-                        onSelect={() => onSelectNote(note.id)} 
-                        onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)}
-                      />
+                      <NoteItem key={note.id} note={note} isActive={activeNoteId === note.id} onSelect={() => onSelectNote(note.id)} onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)} />
                     ))}
                   </ul>
                )}
             </div>
           ) : (
-            /* Notebook Tree + Pinned + Tags */
             <div className="space-y-4 py-2">
                
-               {/* Pinned Section */}
+               {/* Pinned */}
                {pinnedNotes.length > 0 && (
                  <div className="mb-4">
                    <div className="flex items-center gap-2 px-2 py-1 mb-1 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                      <Pin className="w-3 h-3" />
-                      <span>Pinned</span>
+                      <Pin className="w-3 h-3" /> <span>Pinned</span>
                    </div>
                    <ul className="ml-0 space-y-0.5">
                       {pinnedNotes.map(note => (
-                        <NoteItem 
-                          key={note.id} 
-                          note={note} 
-                          isActive={activeNoteId === note.id} 
-                          onSelect={() => onSelectNote(note.id)} 
-                          onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)}
-                          showPinIcon
-                        />
+                        <NoteItem key={note.id} note={note} isActive={activeNoteId === note.id} onSelect={() => onSelectNote(note.id)} onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)} showPinIcon />
                       ))}
                    </ul>
                    <div className="my-2 border-b border-slate-100 dark:border-slate-800 mx-2"></div>
                  </div>
                )}
 
-               {/* Notebooks Section */}
-               <div>
-                  <div className="flex items-center justify-between px-2 py-1 mb-1 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                     <span>Notebooks</span>
-                     {selectedTag && (
-                       <button onClick={() => setSelectedTag(null)} className="text-[10px] text-indigo-500 hover:text-indigo-600 flex items-center gap-1">
-                          <X className="w-3 h-3" /> Clear Filter
-                       </button>
-                     )}
-                  </div>
-
-                  {notebookGroups.map(group => (
-                    <div key={group.id} className="select-none">
-                        {/* Notebook Header */}
-                        <div className="group flex items-center justify-between py-1 px-2 rounded-md hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors">
-                          <button 
-                              className="flex items-center gap-2 flex-1 text-left overflow-hidden"
-                              onClick={() => toggleNotebook(group.id)}
-                          >
-                              {expandedNotebooks.has(group.id) ? (
-                                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                              ) : (
-                                <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                              )}
-                              <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{group.name}</span>
-                              <span className="text-xs text-slate-400">({group.notes.length})</span>
-                          </button>
-                          
-                          {/* Action Buttons: Visible if expanded OR if hovered */}
-                          <div className={`flex items-center transition-opacity ${expandedNotebooks.has(group.id) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
-                              <button 
-                                onClick={(e) => createSpecialNote(group.id, 'mindmap', e)}
-                                className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors mr-0.5"
-                                title="New MindMap"
-                              >
-                                <Network className="w-3.5 h-3.5" />
-                              </button>
-                              <button 
-                                onClick={(e) => createSpecialNote(group.id, 'canvas', e)}
-                                className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 transition-colors mr-0.5"
-                                title="New Canvas"
-                              >
-                                <Palette className="w-3.5 h-3.5" />
-                              </button>
-                              <button 
-                                onClick={() => startCreateNote(group.id)}
-                                className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-                                title="New Text Note"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                              <button 
-                                onClick={(e) => requestDeleteNotebook(group.id, group.name, e)}
-                                className="p-1 hover:bg-red-100 dark:hover:bg-red-900/30 rounded text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
-                                title="Delete Notebook"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                          </div>
-                        </div>
-
-                        {/* Notes List */}
-                        {expandedNotebooks.has(group.id) && (
-                          <div className="ml-2 mt-1 border-l border-slate-200 dark:border-slate-800 pl-1">
-                             {/* Create Note Input */}
-                             {creatingNoteInNotebookId === group.id && (
-                               <div className="pl-3 py-1.5 pr-2 mb-1">
-                                  <input
-                                    ref={inputRef}
-                                    type="text"
-                                    value={inputValue}
-                                    onChange={(e) => setInputValue(e.target.value)}
-                                    onKeyDown={(e) => handleInputKeyDown(e, 'note', group.id)}
-                                    onBlur={() => !inputValue && cancelCreation()}
-                                    placeholder="Note title..."
-                                    className="w-full bg-transparent text-sm text-slate-700 dark:text-slate-200 border-b border-indigo-500 focus:outline-none placeholder:text-slate-400"
-                                  />
-                               </div>
-                             )}
-
-                             {group.notes.length === 0 && !creatingNoteInNotebookId ? (
-                               <div className="pl-4 py-2 text-xs text-slate-400 italic">Empty notebook</div>
-                             ) : (
-                               <ul className="space-y-0.5">
-                                 {group.notes.map(note => (
-                                   <NoteItem 
-                                     key={note.id} 
-                                     note={note} 
-                                     isActive={activeNoteId === note.id} 
-                                     onSelect={() => onSelectNote(note.id)} 
-                                     onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)}
-                                   />
-                                 ))}
-                               </ul>
-                             )}
-                          </div>
-                        )}
-                    </div>
-                  ))}
-
-                  {/* New Notebook Input */}
-                  {isCreatingNotebook ? (
-                     <div className="mt-2 px-2">
-                        <input
-                          ref={inputRef}
-                          type="text"
-                          value={inputValue}
-                          onChange={(e) => setInputValue(e.target.value)}
-                          onKeyDown={(e) => handleInputKeyDown(e, 'notebook')}
-                          onBlur={() => !inputValue && cancelCreation()}
-                          placeholder="Notebook Name..."
-                          className="w-full bg-white dark:bg-slate-800 border border-indigo-500 rounded px-2 py-1.5 text-sm text-slate-800 dark:text-slate-200 focus:outline-none"
-                        />
-                     </div>
-                  ) : (
-                     /* Ghost button for new notebook at bottom of list */
-                     <button 
-                       onClick={startCreateNotebook}
-                       className="w-full mt-2 flex items-center gap-2 px-3 py-2 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50 rounded-md transition-colors border border-dashed border-slate-200 dark:border-slate-800"
-                     >
-                        <Plus className="w-4 h-4" />
-                        New Notebook
-                     </button>
-                  )}
-               </div>
-
-               {/* Tags Section */}
-               <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  <button 
-                    onClick={() => setIsTagsExpanded(!isTagsExpanded)}
-                    className="flex items-center justify-between w-full px-2 py-1 mb-2 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-                  >
-                     <div className="flex items-center gap-2">
-                       <Tag className="w-3 h-3" />
-                       <span>Tags</span>
-                     </div>
-                     {isTagsExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                  </button>
-                  
-                  {isTagsExpanded && (
-                    <div className="px-2 flex flex-wrap gap-2">
-                       {tagStats.length === 0 ? (
-                         <div className="text-xs text-slate-400 pl-1 italic">No tags yet</div>
-                       ) : (
-                         tagStats.map(({ tag, count }) => (
-                           <button
-                             key={tag}
-                             onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
-                             className={`text-xs px-2 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
-                               selectedTag === tag 
-                                 ? getTagColor(tag) + ' ring-2 ring-offset-1 dark:ring-offset-slate-900 ring-indigo-500/30'
-                                 : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700'
-                             }`}
-                           >
-                              <span>#{tag}</span>
-                              <span className="opacity-50 text-[10px]">({count})</span>
-                           </button>
-                         ))
+               {/* Notebooks Sortable */}
+               <SortableContext items={notebooks.map(n => n.id)} strategy={verticalListSortingStrategy} disabled={!isDnDEnabled}>
+                 <div>
+                    <div className="flex items-center justify-between px-2 py-1 mb-1 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                       <span>Notebooks</span>
+                       {selectedTag && (
+                         <button onClick={() => setSelectedTag(null)} className="text-[10px] text-indigo-500 hover:text-indigo-600 flex items-center gap-1">
+                            <X className="w-3 h-3" /> Clear Filter
+                         </button>
                        )}
                     </div>
-                  )}
-               </div>
 
+                    {notebookGroups.map(group => (
+                      <div key={group.id} className="select-none">
+                          <SortableNotebookTrigger 
+                             notebook={group}
+                             expanded={expandedNotebooks.has(group.id)}
+                             onToggle={() => toggleNotebook(group.id)}
+                             onCreateSpecial={(fmt, e) => createSpecialNote(group.id, fmt, e)}
+                             onCreateNote={() => startCreateNote(group.id)}
+                             onDelete={(e) => requestDeleteNotebook(group.id, group.name, e)}
+                             noteCount={group.notes.length}
+                             disabled={!isDnDEnabled}
+                          />
+
+                          {/* Notes List */}
+                          {expandedNotebooks.has(group.id) && (
+                            <div className="ml-2 mt-1 border-l border-slate-200 dark:border-slate-800 pl-1">
+                              {creatingNoteInNotebookId === group.id && (
+                                <div className="pl-3 py-1.5 pr-2 mb-1">
+                                    <input
+                                      ref={inputRef} type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyDown={(e) => handleInputKeyDown(e, 'note', group.id)} onBlur={() => !inputValue && cancelCreation()} placeholder="Note title..." className="w-full bg-transparent text-sm text-slate-700 dark:text-slate-200 border-b border-indigo-500 focus:outline-none placeholder:text-slate-400"
+                                    />
+                                </div>
+                              )}
+                              <SortableContext items={group.notes.map(n => n.id)} strategy={verticalListSortingStrategy} disabled={!isDnDEnabled}>
+                                {group.notes.length === 0 && !creatingNoteInNotebookId ? (
+                                  <div className="pl-4 py-2 text-xs text-slate-400 italic">Empty notebook</div>
+                                ) : (
+                                  <ul className="space-y-0.5">
+                                    {group.notes.map(note => (
+                                      <SortableNoteItem 
+                                         key={note.id} 
+                                         note={note} 
+                                         isActive={activeNoteId === note.id} 
+                                         onSelect={() => onSelectNote(note.id)} 
+                                         onRequestDelete={(e) => requestDeleteNote(note.id, note.title, e)}
+                                         disabled={!isDnDEnabled}
+                                      />
+                                    ))}
+                                  </ul>
+                                )}
+                              </SortableContext>
+                            </div>
+                          )}
+                      </div>
+                    ))}
+                 </div>
+               </SortableContext>
+
+               {/* New Notebook Input */}
+               {isCreatingNotebook ? (
+                  <div className="mt-2 px-2">
+                     <input
+                       ref={inputRef} type="text" value={inputValue} onChange={(e) => setInputValue(e.target.value)} onKeyDown={(e) => handleInputKeyDown(e, 'notebook')} onBlur={() => !inputValue && cancelCreation()} placeholder="Notebook Name..." className="w-full bg-white dark:bg-slate-800 border border-indigo-500 rounded px-2 py-1.5 text-sm text-slate-800 dark:text-slate-200 focus:outline-none"
+                     />
+                  </div>
+               ) : (
+                  <button onClick={startCreateNotebook} className="w-full mt-2 flex items-center gap-2 px-3 py-2 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/50 rounded-md transition-colors border border-dashed border-slate-200 dark:border-slate-800">
+                     <Plus className="w-4 h-4" /> New Notebook
+                  </button>
+               )}
             </div>
           )}
         </div>
 
-        {/* History / Timeline Panel (Bottom of sidebar) - HIDDEN FOR CANVAS/MINDMAP */}
+        {/* History and Settings Footer remain same */}
         {showHistoryPanel && (
           <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
-             <button 
-               onClick={() => setIsTimelineExpanded(!isTimelineExpanded)}
-               className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-             >
+             <button onClick={() => setIsTimelineExpanded(!isTimelineExpanded)} className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                 <div className="flex items-center gap-2">
-                   <History className="w-4 h-4" />
-                   <span>History & Backups</span>
+                   <History className="w-4 h-4" /> <span>History & Backups</span>
                 </div>
                 {isTimelineExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
              </button>
 
              {isTimelineExpanded && (
                <div className="max-h-48 overflow-y-auto px-2 pb-3 bg-slate-50 dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800">
-                  {history.length === 0 ? (
-                    <p className="p-3 text-xs text-slate-400 text-center italic">No history available for this note.</p>
-                  ) : (
+                  {history.length === 0 ? <p className="p-3 text-xs text-slate-400 text-center italic">No history available for this note.</p> : (
                     <ul className="space-y-1 pt-2">
                       {history.map((entry) => (
                         <li key={entry.id}>
-                          <button
-                            onClick={() => setSelectedHistory(entry)}
-                            className="w-full text-left px-3 py-2 rounded-md hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 group transition-all"
-                          >
+                          <button onClick={() => setSelectedHistory(entry)} className="w-full text-left px-3 py-2 rounded-md hover:bg-white dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 group transition-all">
                              <div className="flex items-center justify-between mb-1">
-                               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                                 {new Date(entry.timestamp).toLocaleDateString()}
-                               </span>
-                               <span className="text-[10px] text-slate-400 font-mono">
-                                 {new Date(entry.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
-                               </span>
+                               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{new Date(entry.timestamp).toLocaleDateString()}</span>
+                               <span className="text-[10px] text-slate-400 font-mono">{new Date(entry.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
                              </div>
-                             <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 opacity-80 font-mono">
-                               {entry.content.startsWith('[') ? '[Drawing Data]' : (entry.content.substring(0, 50) || "(Empty)")}
-                             </p>
+                             <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 opacity-80 font-mono">{entry.content.startsWith('[') ? '[Drawing Data]' : (entry.content.substring(0, 50) || "(Empty)")}</p>
                           </button>
                         </li>
                       ))}
@@ -543,52 +684,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Footer Settings */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shrink-0">
            <div className="flex items-center gap-1">
-              <button 
-                onClick={onToggleTheme}
-                className="p-2 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors"
-                title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-              >
+              <button onClick={onToggleTheme} className="p-2 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors" title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}>
                  {theme === 'light' ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
               </button>
-              <button 
-                onClick={onOpenSettings}
-                className="flex-1 flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors"
-              >
-                 <Settings className="w-4 h-4" />
-                 <span>Settings</span>
+              <button onClick={onOpenSettings} className="flex-1 flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors">
+                 <Settings className="w-4 h-4" /> <span>Settings</span>
               </button>
            </div>
         </div>
       </div>
-
-      <ConfirmModal 
-        isOpen={!!deleteState}
-        onClose={() => setDeleteState(null)}
-        onConfirm={handleConfirmDelete}
-        title={deleteState?.type === 'notebook' ? 'Delete Notebook' : 'Delete Note'}
-        message={deleteState ? (deleteState.type === 'notebook' 
-          ? `Are you sure you want to delete "${deleteState.name}"? All notes inside it will also be deleted. This action cannot be undone.` 
-          : `Are you sure you want to delete "${deleteState.name}"? This action cannot be undone.`) : ""}
-        confirmText="Delete"
-        isDangerous
-      />
-
-      <HistoryCompareModal 
-        isOpen={!!selectedHistory}
-        onClose={() => setSelectedHistory(null)}
-        historyEntry={selectedHistory}
-        currentContent={currentContent}
-        onRestore={onRestoreHistory}
-      />
-    </>
+      
+      {/* Modals */}
+      <ConfirmModal isOpen={!!deleteState} onClose={() => setDeleteState(null)} onConfirm={handleConfirmDelete} title={deleteState?.type === 'notebook' ? 'Delete Notebook' : 'Delete Note'} message={deleteState ? (deleteState.type === 'notebook' ? `Are you sure you want to delete "${deleteState.name}"? All notes inside it will also be deleted. This action cannot be undone.` : `Are you sure you want to delete "${deleteState.name}"? This action cannot be undone.`) : ""} confirmText="Delete" isDangerous />
+      <HistoryCompareModal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} historyEntry={selectedHistory} currentContent={currentContent} onRestore={onRestoreHistory} />
+    </DndContext>
   );
 };
 
 // --- Note Item Component ---
-
 interface NoteItemProps {
   note: Note;
   isActive: boolean;
@@ -598,22 +713,20 @@ interface NoteItemProps {
 }
 
 const NoteItem: React.FC<NoteItemProps> = ({ note, isActive, onSelect, onRequestDelete, showPinIcon }) => {
-  // Determine Icon
   let Icon = FileText;
   if (note.format === 'txt') Icon = FilePlus;
   if (note.format === 'canvas') Icon = Palette;
   if (note.format === 'mindmap') Icon = Network;
 
   return (
-    <li>
-      <button 
+    <button 
         onClick={onSelect}
         className={`group w-full text-left px-3 py-2 rounded-md flex items-start gap-2.5 transition-all relative ${
           isActive 
             ? 'bg-white dark:bg-slate-800 shadow-sm border border-slate-200 dark:border-slate-700' 
             : 'hover:bg-slate-200/50 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700'
         }`}
-      >
+    >
         <div className={`mt-0.5 shrink-0 ${isActive ? 'text-indigo-500 dark:text-indigo-400' : 'text-slate-400'}`}>
            <Icon className="w-4 h-4" />
         </div>
@@ -639,19 +752,10 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, isActive, onSelect, onRequest
             )}
           </div>
         </div>
-
-        {/* Delete Button (Visible on Hover or Active) */}
-        <div 
-          role="button"
-          onClick={onRequestDelete}
-          className={`absolute right-2 top-2 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-all ${
-             isActive ? 'opacity-0 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
-          }`}
-          title="Delete Note"
-        >
+        
+        <div role="button" onClick={onRequestDelete} className={`absolute right-2 top-2 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-all ${isActive ? 'opacity-0 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`} title="Delete Note">
           <Trash2 className="w-3.5 h-3.5" />
         </div>
-      </button>
-    </li>
+    </button>
   );
 };

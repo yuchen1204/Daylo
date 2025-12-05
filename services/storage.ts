@@ -95,12 +95,34 @@ export const initializeData = async (): Promise<{ notes: Note[], notebooks: Note
   }
 
   return {
-    notes: notes.sort((a, b) => b.updatedAt - a.updatedAt),
-    notebooks: notebooks.sort((a, b) => a.createdAt - b.createdAt)
+    notes: notes.sort((a, b) => {
+        if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
+        return b.updatedAt - a.updatedAt;
+    }),
+    notebooks: notebooks.sort((a, b) => {
+        if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
+        return a.createdAt - b.createdAt;
+    })
   };
 };
 
 // --- Notebook Operations ---
+
+export const updateNotebookOrder = async (notebooks: Notebook[]): Promise<void> => {
+    const db = await openDB();
+    const transaction = db.transaction(STORE_NOTEBOOKS, 'readwrite');
+    const store = transaction.objectStore(STORE_NOTEBOOKS);
+    
+    notebooks.forEach((nb, index) => {
+        nb.order = index;
+        store.put(nb);
+    });
+    
+    return new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+    });
+};
 
 export const saveNotebook = async (notebook: Notebook): Promise<void> => {
   const db = await openDB();
@@ -151,6 +173,22 @@ export const getAllNotes = async (): Promise<Note[]> => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+};
+
+export const updateNoteOrder = async (notes: Note[]): Promise<void> => {
+    const db = await openDB();
+    const transaction = db.transaction(STORE_NOTES, 'readwrite');
+    const store = transaction.objectStore(STORE_NOTES);
+    
+    notes.forEach((note, index) => {
+        note.order = index;
+        store.put(note);
+    });
+    
+    return new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+    });
 };
 
 export const saveNote = async (note: Note): Promise<void> => {
