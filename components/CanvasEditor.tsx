@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { 
-  Undo, Eraser, Pen, Trash2, Settings2, Grid3X3, GripHorizontal
+  Undo, Eraser, Pen, Trash2, Grid3X3, GripHorizontal
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
