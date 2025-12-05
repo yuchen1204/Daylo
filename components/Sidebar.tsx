@@ -20,10 +20,15 @@ import {
   Tag,
   Network,
   GripVertical,
-  Download
+  Download,
+  LogIn,
+  LogOut,
+  User as UserIcon,
+  Cloud
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { HistoryCompareModal } from './HistoryCompareModal';
+import { LoginModal } from './LoginModal'; // Added
 import { getTagColor } from '../constants';
 import { 
   DndContext, 
@@ -44,6 +49,8 @@ import {
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { User } from 'firebase/auth'; // Added
+import { logout } from '../services/firebase'; // Added
 
 interface SidebarProps {
   notebooks: Notebook[];
@@ -68,6 +75,8 @@ interface SidebarProps {
   showPWABanner?: boolean;
   onInstallPWA?: () => void;
   onDismissPWABanner?: () => void;
+  user: User | null; // Added
+  onLogin: (user: User) => void; // Added
 }
 
 interface DeleteState {
@@ -76,8 +85,7 @@ interface DeleteState {
   name: string;
 }
 
-// --- Sortable Components ---
-
+// ... SortableNotebookTrigger ... (No changes needed)
 interface SortableNotebookTriggerProps {
   notebook: Notebook;
   expanded: boolean;
@@ -170,6 +178,7 @@ function SortableNotebookTrigger({
   );
 }
 
+// ... SortableNoteItem ... (No changes needed)
 interface SortableNoteItemProps {
   note: Note;
   isActive: boolean;
@@ -242,11 +251,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentContent,
   showPWABanner,
   onInstallPWA,
-  onDismissPWABanner
+  onDismissPWABanner,
+  user,
+  onLogin
 }) => {
   const [expandedNotebooks, setExpandedNotebooks] = useState<Set<string>>(new Set(notebooks.map(n => n.id)));
   const [isTimelineExpanded, setIsTimelineExpanded] = useState(false);
   
+  // Login Modal State
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
   // Creation States
   const [isCreatingNotebook, setIsCreatingNotebook] = useState(false);
   const [creatingNoteInNotebookId, setCreatingNoteInNotebookId] = useState<string | null>(null);
@@ -261,7 +276,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Tag Filtering State
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
-  const [isTagsExpanded, setIsTagsExpanded] = useState(true);
 
   // DnD Sensors
   const sensors = useSensors(
@@ -377,6 +391,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setDeleteState(null);
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+      window.location.reload(); // Reload to clear state/sync context
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const searchFilteredNotes = notes.filter(note => 
     (note.title && note.title.toLowerCase().includes(searchTerm.toLowerCase())) ||
     (note.content && note.content.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -405,8 +428,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const showHistoryPanel = activeNote && activeNote.format !== 'canvas' && activeNote.format !== 'mindmap';
 
   const handleDragEnd = (event: DragEndEvent) => {
+    // ... (Same DragEnd logic)
     const { active, over } = event;
-    
     if (!over || active.id === over.id) return;
 
     const activeNotebookIndex = notebooks.findIndex(nb => nb.id === active.id);
@@ -435,50 +458,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
        if (targetNotebookId) {
           const sourceNotebookId = activeNote.notebookId;
-          
           const sortNotes = (n1: Note, n2: Note) => {
              if (n1.order !== undefined && n2.order !== undefined) return n1.order - n2.order;
              return n2.updatedAt - n1.updatedAt;
           };
 
           if (sourceNotebookId === targetNotebookId) {
-             const notebookNotes = notes
-                .filter(n => n.notebookId === sourceNotebookId)
-                .sort(sortNotes);
-             
+             const notebookNotes = notes.filter(n => n.notebookId === sourceNotebookId).sort(sortNotes);
              const oldIndex = notebookNotes.findIndex(n => n.id === active.id);
-             const newIndex = overNote 
-                ? notebookNotes.findIndex(n => n.id === over.id)
-                : (insertIndex === 0 ? 0 : notebookNotes.length);
-
+             const newIndex = overNote ? notebookNotes.findIndex(n => n.id === over.id) : (insertIndex === 0 ? 0 : notebookNotes.length);
              if (oldIndex !== -1 && newIndex !== -1) {
                 const reordered = arrayMove(notebookNotes, oldIndex, newIndex);
                 const finalNotes = reordered.map((n, i) => ({ ...n, order: i }));
                 onReorderNotes(finalNotes);
              }
-          } 
-          else {
-             const sourceNotes = notes
-                .filter(n => n.notebookId === sourceNotebookId && n.id !== active.id)
-                .sort(sortNotes);
-
-             const targetNotes = notes
-                .filter(n => n.notebookId === targetNotebookId)
-                .sort(sortNotes);
-
+          } else {
+             const sourceNotes = notes.filter(n => n.notebookId === sourceNotebookId && n.id !== active.id).sort(sortNotes);
+             const targetNotes = notes.filter(n => n.notebookId === targetNotebookId).sort(sortNotes);
              if (insertIndex === -1 && overNote) {
                 const overIndex = targetNotes.findIndex(n => n.id === over.id);
                 insertIndex = overIndex >= 0 ? overIndex : targetNotes.length;
-             } else if (insertIndex === -1) {
-                 insertIndex = targetNotes.length;
-             }
-
+             } else if (insertIndex === -1) { insertIndex = targetNotes.length; }
              const updatedActiveNote = { ...activeNote, notebookId: targetNotebookId };
              targetNotes.splice(insertIndex, 0, updatedActiveNote);
              const updatedSourceNotes = sourceNotes.map((n, i) => ({ ...n, order: i }));
              const updatedTargetNotes = targetNotes.map((n, i) => ({ ...n, order: i }));
              onReorderNotes([...updatedSourceNotes, ...updatedTargetNotes]);
-
              if (!expandedNotebooks.has(targetNotebookId)) {
                 const newExpanded = new Set(expandedNotebooks);
                 newExpanded.add(targetNotebookId);
@@ -658,7 +663,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        {/* History and Settings Footer */}
+        {/* User Auth Footer - NEW */}
+        <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
+           {user ? (
+             <button onClick={() => setShowLogoutConfirm(true)} className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                <div className="flex items-center gap-2 overflow-hidden">
+                   {user.photoURL ? (
+                     <img src={user.photoURL} alt="User" className="w-5 h-5 rounded-full" />
+                   ) : (
+                     <UserIcon className="w-4 h-4" />
+                   )}
+                   <div className="flex flex-col items-start truncate">
+                      <span className="text-xs font-semibold">{user.displayName || user.email?.split('@')[0]}</span>
+                      <span className="text-[10px] text-emerald-500 flex items-center gap-1">
+                        <Cloud className="w-3 h-3" /> Sync Active
+                      </span>
+                   </div>
+                </div>
+                <LogOut className="w-4 h-4" />
+             </button>
+           ) : (
+             <button onClick={() => setIsLoginModalOpen(true)} className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                <div className="flex items-center gap-2">
+                   <LogIn className="w-4 h-4" /> <span>Sync to Cloud</span>
+                </div>
+             </button>
+           )}
+        </div>
+
+        {/* History Panel */}
         {showHistoryPanel && (
           <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0">
              <button onClick={() => setIsTimelineExpanded(!isTimelineExpanded)} className="w-full px-4 py-3 flex items-center justify-between text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
@@ -690,6 +723,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
+        {/* Theme & Settings */}
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 shrink-0">
            <div className="flex items-center gap-1">
               <button onClick={onToggleTheme} className="p-2 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors" title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}>
@@ -704,20 +738,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       
       {/* Modals */}
       <ConfirmModal isOpen={!!deleteState} onClose={() => setDeleteState(null)} onConfirm={handleConfirmDelete} title={deleteState?.type === 'notebook' ? 'Delete Notebook' : 'Delete Note'} message={deleteState ? (deleteState.type === 'notebook' ? `Are you sure you want to delete "${deleteState.name}"? All notes inside it will also be deleted. This action cannot be undone.` : `Are you sure you want to delete "${deleteState.name}"? This action cannot be undone.`) : ""} confirmText="Delete" isDangerous />
+      <ConfirmModal isOpen={showLogoutConfirm} onClose={() => setShowLogoutConfirm(false)} onConfirm={handleLogout} title="Sign Out" message="Are you sure you want to sign out? Your local data will remain, but cloud sync will stop." confirmText="Sign Out" />
       <HistoryCompareModal isOpen={!!selectedHistory} onClose={() => setSelectedHistory(null)} historyEntry={selectedHistory} currentContent={currentContent} onRestore={onRestoreHistory} />
+      <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} onLoginSuccess={onLogin} />
     </DndContext>
   );
 };
 
-// --- Note Item Component ---
-interface NoteItemProps {
-  note: Note;
-  isActive: boolean;
-  onSelect: () => void;
-  onRequestDelete: (e: React.MouseEvent) => void;
-  showPinIcon?: boolean;
-}
-
+// ... NoteItem ... (No changes needed)
 const NoteItem: React.FC<NoteItemProps> = ({ note, isActive, onSelect, onRequestDelete, showPinIcon }) => {
   let Icon = FileText;
   if (note.format === 'txt') Icon = FilePlus;

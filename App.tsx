@@ -17,6 +17,8 @@ import {
   updateNoteOrder,
   updateNotebookOrder
 } from './services/storage';
+import { auth, onAuthStateChanged, User } from './services/firebase'; // Added
+import { syncService, handleUserLogin } from './services/sync'; // Added
 
 export const App: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -29,6 +31,9 @@ export const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(getStoredSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
+  // Auth State
+  const [user, setUser] = useState<User | null>(null); // Added
+
   // History State
   const [currentNoteHistory, setCurrentNoteHistory] = useState<NoteHistoryEntry[]>([]);
   
@@ -95,6 +100,83 @@ export const App: React.FC = () => {
     localStorage.setItem('pwa-banner-dismissed', 'true');
   };
 
+  // Auth Listener
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        // Initial Sync on Login
+        try {
+          const newData = await handleUserLogin(currentUser);
+          setNotes(newData.notes);
+          setNotebooks(newData.notebooks);
+        } catch (e) {
+          console.error("Initial sync failed", e);
+        }
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Realtime Sync Listeners
+  useEffect(() => {
+    if (!user) return;
+
+    const unsubNotes = syncService.subscribeNotes(user, (cloudNotes) => {
+      // Merge Strategy: Update local state if cloud note is newer
+      // For simplicity in this demo, we just update the React State. 
+      // In a real app, we must also update IndexedDB here.
+      setNotes(prev => {
+        const newNotes = [...prev];
+        let hasChanges = false;
+        
+        cloudNotes.forEach((cNote: any) => {
+          const idx = newNotes.findIndex(n => n.id === cNote.id);
+          if (idx !== -1) {
+            // Update if timestamp is newer or different
+            if (cNote.updatedAt > newNotes[idx].updatedAt) {
+              newNotes[idx] = cNote as Note;
+              saveNote(cNote as Note); // Update DB
+              hasChanges = true;
+            }
+          } else {
+            // New Note
+            newNotes.push(cNote as Note);
+            saveNote(cNote as Note); // Update DB
+            hasChanges = true;
+          }
+        });
+
+        // Also handle deletions? (If note missing in cloud but present locally and marked deleted?)
+        // Deletion sync is tricky. Typically needs a "deletedAt" flag or separate collection.
+        // For now, we only sync ADD/UPDATE from cloud.
+
+        return hasChanges ? newNotes : prev;
+      });
+    });
+
+    const unsubNotebooks = syncService.subscribeNotebooks(user, (cloudNotebooks) => {
+      setNotebooks(prev => {
+        const newNotebooks = [...prev];
+        let hasChanges = false;
+        
+        cloudNotebooks.forEach((cNb: any) => {
+          if (!newNotebooks.find(n => n.id === cNb.id)) {
+            newNotebooks.push(cNb as Notebook);
+            saveNotebook(cNb as Notebook);
+            hasChanges = true;
+          }
+        });
+        return hasChanges ? newNotebooks : prev;
+      });
+    });
+
+    return () => {
+      unsubNotes();
+      unsubNotebooks();
+    };
+  }, [user]);
+
   // Load data from IndexedDB on mount
   useEffect(() => {
     const init = async () => {
@@ -144,6 +226,7 @@ export const App: React.FC = () => {
   const handleReorderNotebooks = async (newOrder: Notebook[]) => {
     setNotebooks(newOrder); // Optimistic
     await updateNotebookOrder(newOrder);
+    // Sync order? Notebook order is local-only for now unless we add 'order' field to schema
   };
 
   const handleReorderNotes = async (newOrder: Note[]) => {
@@ -152,12 +235,18 @@ export const App: React.FC = () => {
       return prev.map(n => reorderedMap.get(n.id) || n);
     });
     await updateNoteOrder(newOrder);
+    
+    // Sync updated notes (order changed)
+    if (user) {
+      newOrder.forEach(n => syncService.pushNote(user, n));
+    }
   };
 
   const handleCreateNotebook = async (name: string) => {
     const newNotebook = createNewNotebook(name);
     setNotebooks(prev => [...prev, newNotebook]);
     await saveNotebook(newNotebook);
+    if (user) syncService.pushNotebook(user, newNotebook);
   };
 
   const handleDeleteNotebook = async (id: string) => {
@@ -168,6 +257,10 @@ export const App: React.FC = () => {
        setActiveNoteId(null);
     }
     await deleteNotebook(id);
+    if (user) {
+      syncService.deleteNotebook(user, id);
+      notesToDelete.forEach(n => syncService.deleteNote(user, n.id));
+    }
   };
 
   const handleCreateNote = async (notebookId: string, title?: string, format?: NoteFormat) => {
@@ -180,6 +273,8 @@ export const App: React.FC = () => {
     setNotes(prev => [newNote, ...prev]);
     setActiveNoteId(newNote.id);
     await saveNote(newNote);
+    if (user) syncService.pushNote(user, newNote);
+
     if (window.innerWidth < 768) {
       setIsSidebarOpen(false);
     }
@@ -188,6 +283,7 @@ export const App: React.FC = () => {
   const handleUpdateNote = async (updatedNote: Note) => {
     setNotes(prev => prev.map(n => n.id === updatedNote.id ? updatedNote : n));
     await saveNote(updatedNote);
+    if (user) syncService.pushNote(user, updatedNote);
   };
 
   const handleDeleteNote = async (id: string) => {
@@ -199,6 +295,7 @@ export const App: React.FC = () => {
       setActiveNoteId(siblings.length > 0 ? siblings[0].id : null);
     }
     await deleteNote(id);
+    if (user) syncService.deleteNote(user, id);
   };
 
   const handleRestoreHistory = async (content: string) => {
@@ -263,6 +360,8 @@ export const App: React.FC = () => {
           showPWABanner={showPWABanner}
           onInstallPWA={handleInstallPWA}
           onDismissPWABanner={handleDismissPWABanner}
+          user={user} // Passed
+          onLogin={handleUserLogin} // Passed (actually handled by AuthListener, but Sidebar might use it for immediate feedback or we can pass a dummy)
         />
       )}
 
