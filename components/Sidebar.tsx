@@ -753,8 +753,8 @@ const NoteItem: React.FC<NoteItemProps> = ({ note, isActive, onSelect, onRequest
           </div>
         </div>
         
-        <div role="button" onClick={onRequestDelete} className={`absolute right-2 top-2 p-1 rounded hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-all ${isActive ? 'opacity-0 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'}`} title="Delete Note">
-          <Trash2 className="w-3.5 h-3.5" />
+        <div role="button" onClick={onRequestDelete} className={`absolute right-2 top-2 p-1.5 rounded-md bg-white/80 dark:bg-slate-800/80 hover:bg-red-100 dark:hover:bg-red-900/30 text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-all shadow-sm md:shadow-none ${isActive ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'}`} title="Delete Note">
+          <Trash2 className="w-4 h-4" />
         </div>
     </button>
   );
