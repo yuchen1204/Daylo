@@ -308,7 +308,21 @@ export const getNoteHistory = async (noteId: string): Promise<NoteHistoryEntry[]
 const DEFAULT_SETTINGS: AppSettings = {
   defaultNoteFormat: 'markdown',
   theme: 'light',
-  historySnapshotInterval: 120000 // 2 minutes default
+  historySnapshotInterval: 120000, // 2 minutes default
+  markdown: {
+    fontSize: 14,
+    fontFamily: 'sans',
+    lineHeight: 1.5
+  },
+  canvas: {
+    gridSize: 20,
+    showGrid: true,
+    snapToGrid: true
+  },
+  mindmap: {
+    layout: 'radial',
+    curveStyle: 'bezier'
+  }
 };
 
 export const getStoredSettings = (): AppSettings => {
@@ -317,7 +331,14 @@ export const getStoredSettings = (): AppSettings => {
     if (!data) return DEFAULT_SETTINGS;
     
     const parsed = JSON.parse(data);
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    // Merge with default settings to ensure new keys are present
+    return { 
+      ...DEFAULT_SETTINGS, 
+      ...parsed,
+      markdown: { ...DEFAULT_SETTINGS.markdown, ...(parsed.markdown || {}) },
+      canvas: { ...DEFAULT_SETTINGS.canvas, ...(parsed.canvas || {}) },
+      mindmap: { ...DEFAULT_SETTINGS.mindmap, ...(parsed.mindmap || {}) }
+    };
   } catch (error) {
     console.error("Failed to load settings", error);
     return DEFAULT_SETTINGS;
