@@ -27,24 +27,15 @@ import {
   deleteDoc
 } from 'firebase/firestore';
 
-// Injected by vite.config.ts
-declare const __FIREBASE_CONFIG__: any;
-
-const firebaseConfig = __FIREBASE_CONFIG__;
-
-console.log("Firebase Config Check:", {
-  hasApiKey: !!firebaseConfig.apiKey,
-  hasAuthDomain: !!firebaseConfig.authDomain,
-  hasProjectId: !!firebaseConfig.projectId,
-});
-
-// TEMPORARY DEBUGGING
-// Always alert to inspect the key format even if it exists
-alert(`Debug Info:\nAPI Key Type: ${typeof firebaseConfig.apiKey}\nLength: ${firebaseConfig.apiKey?.length}\nFirst 5 chars: ${firebaseConfig.apiKey?.substring(0, 5)}\nContains Quote: ${firebaseConfig.apiKey?.includes('"')}`);
-
-if (!firebaseConfig.apiKey) {
-  alert("Firebase Config Error: API Key is missing!\n" + JSON.stringify(firebaseConfig, null, 2));
-}
+// Vite requires env variables to start with VITE_
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID
+};
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
