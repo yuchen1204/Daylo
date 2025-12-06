@@ -85,7 +85,7 @@ interface DeleteState {
   name: string;
 }
 
-// ... SortableNotebookTrigger ... (No changes needed)
+// ... SortableNotebookTrigger ...
 interface SortableNotebookTriggerProps {
   notebook: Notebook;
   expanded: boolean;
@@ -93,12 +93,13 @@ interface SortableNotebookTriggerProps {
   onCreateSpecial: (format: 'canvas' | 'mindmap', e: React.MouseEvent) => void;
   onCreateNote: () => void;
   onDelete: (e: React.MouseEvent) => void;
+  onImport: (e: React.MouseEvent) => void;
   noteCount: number;
   disabled?: boolean;
 }
 
 function SortableNotebookTrigger({ 
-  notebook, expanded, onToggle, onCreateSpecial, onCreateNote, onDelete, noteCount, disabled 
+  notebook, expanded, onToggle, onCreateSpecial, onCreateNote, onDelete, onImport, noteCount, disabled 
 }: SortableNotebookTriggerProps) {
   const {
     attributes,
@@ -145,6 +146,13 @@ function SortableNotebookTrigger({
       
       {/* Action Buttons */}
       <div className={`flex items-center transition-opacity ${expanded ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+          <button 
+            onClick={onImport}
+            className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors mr-0.5"
+            title="Import Markdown/Text"
+          >
+            <Upload className="w-3.5 h-3.5" />
+          </button>
           <button 
             onClick={(e) => onCreateSpecial('mindmap', e)}
             className="p-1 hover:bg-slate-300 dark:hover:bg-slate-700 rounded text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors mr-0.5"
@@ -268,6 +276,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [inputValue, setInputValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [importTargetNotebookId, setImportTargetNotebookId] = useState<string | null>(null);
 
   // Deletion State
   const [deleteState, setDeleteState] = useState<DeleteState | null>(null);
@@ -278,7 +287,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Tag Filtering State
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
-  const handleImportClick = () => {
+  const triggerImport = (notebookId: string) => {
+    setImportTargetNotebookId(notebookId);
     if (importInputRef.current) {
         importInputRef.current.value = '';
         importInputRef.current.click();
@@ -287,7 +297,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !importTargetNotebookId) return;
 
     try {
         const buffer = await file.arrayBuffer();
@@ -309,11 +319,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
         }
 
-        const notebookId = notebooks.length > 0 ? notebooks[0].id : "default";
         const title = file.name.replace(/\.(md|txt)$/i, "");
         const format = file.name.toLowerCase().endsWith('.md') ? 'markdown' : 'txt';
         
-        onCreateNote(notebookId, title, format, text);
+        onCreateNote(importTargetNotebookId, title, format, text);
+        setImportTargetNotebookId(null);
         
     } catch (error) {
         console.error("Import failed", error);
@@ -554,21 +564,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <h1 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1.5 pl-2">
                <Book className="w-3.5 h-3.5" /> Library
             </h1>
-            <div className="flex items-center gap-1">
-                <input 
-                    type="file" 
-                    ref={importInputRef} 
-                    onChange={handleFileChange} 
-                    accept=".md,.txt" 
-                    className="hidden" 
-                />
-                <button onClick={handleImportClick} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Import Markdown/Text">
-                   <Upload className="w-4 h-4" />
-                </button>
-                <button onClick={startCreateNotebook} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="New Notebook">
-                   <FolderPlus className="w-4 h-4" />
-                 </button>
-            </div>
+            <button onClick={startCreateNotebook} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="New Notebook">
+               <FolderPlus className="w-4 h-4" />
+             </button>
           </div>
         </div>
 
@@ -664,6 +662,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                              onCreateSpecial={(fmt, e) => createSpecialNote(group.id, fmt, e)}
                              onCreateNote={() => startCreateNote(group.id)}
                              onDelete={(e) => requestDeleteNotebook(group.id, group.name, e)}
+                             onImport={(e) => { e.stopPropagation(); triggerImport(group.id); }}
                              noteCount={group.notes.length}
                              disabled={!isDnDEnabled}
                           />
@@ -791,6 +790,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
            </div>
         </div>
       </div>
+      
+      {/* Hidden Import Input */}
+      <input 
+        type="file" 
+        ref={importInputRef} 
+        onChange={handleFileChange} 
+        accept=".md,.txt" 
+        className="hidden" 
+      />
       
       {/* Modals */}
       <ConfirmModal isOpen={!!deleteState} onClose={() => setDeleteState(null)} onConfirm={handleConfirmDelete} title={deleteState?.type === 'notebook' ? 'Delete Notebook' : 'Delete Note'} message={deleteState ? (deleteState.type === 'notebook' ? `Are you sure you want to delete "${deleteState.name}"? All notes inside it will also be deleted. This action cannot be undone.` : `Are you sure you want to delete "${deleteState.name}"? This action cannot be undone.`) : ""} confirmText="Delete" isDangerous />
