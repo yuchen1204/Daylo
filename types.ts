@@ -8,6 +8,7 @@ export interface Note {
   tags: string[];
   format: 'markdown' | 'txt' | 'canvas' | 'mindmap';
   isPinned?: boolean;
+  isShared?: boolean;
   order?: number;
 }
 

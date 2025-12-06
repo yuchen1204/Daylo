@@ -3,7 +3,7 @@ import { Note } from '../types';
 import { 
   Download, 
   Eye, EyeOff, Star, AlignLeft, Columns, Tag, X, Maximize, Minimize, Network,
-  File, Image, FileJson, Upload
+  File, Image, FileJson, Upload, Share2, Copy, Lock
 } from 'lucide-react';
 import { downloadNote } from '../services/storage';
 import ReactMarkdown from 'react-markdown';
@@ -21,6 +21,7 @@ interface EditorProps {
   isFocusMode: boolean;
   onToggleFocusMode: () => void;
   availableTags?: string[];
+  onNavigateToNote?: (title: string) => void;
 }
 
 export const Editor: React.FC<EditorProps> = ({ 
@@ -30,7 +31,8 @@ export const Editor: React.FC<EditorProps> = ({
   onToggleSidebar,
   isFocusMode,
   onToggleFocusMode,
-  availableTags = []
+  availableTags = [],
+  onNavigateToNote
 }) => {
   const [title, setTitle] = useState(note.title);
   const [content, setContent] = useState(note.content);
@@ -42,6 +44,8 @@ export const Editor: React.FC<EditorProps> = ({
   const [isPreview, setIsPreview] = useState(false);
   const [isSplitView, setIsSplitView] = useState(false);
   const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
+  const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
+  const [showCopyFeedback, setShowCopyFeedback] = useState(false);
   
   // Slash Menu State
   const [slashMenu, setSlashMenu] = useState<{
@@ -61,6 +65,36 @@ export const Editor: React.FC<EditorProps> = ({
   const isCanvas = note.format === 'canvas';
   const isMindMap = note.format === 'mindmap';
   const isVisualEditor = isCanvas || isMindMap;
+
+  // Wiki-link processing
+  const processedContent = useMemo(() => {
+    if (!content) return "";
+    return content.replace(/\[\[(.*?)\]\]/g, (match, p1) => `[${p1}](note:${encodeURIComponent(p1)})`);
+  }, [content]);
+
+  const markdownComponents = useMemo(() => ({
+    a: (props: any) => {
+        const { href, children, ...rest } = props;
+        if (href?.startsWith('note:')) {
+            const noteTitle = decodeURIComponent(href.replace('note:', ''));
+            return (
+                <a 
+                    href="#" 
+                    onClick={(e) => {
+                        e.preventDefault();
+                        onNavigateToNote?.(noteTitle);
+                    }}
+                    className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-medium bg-indigo-50 dark:bg-indigo-900/30 px-1 rounded"
+                    title={`Go to: ${noteTitle}`}
+                    {...rest}
+                >
+                    {children}
+                </a>
+            );
+        }
+        return <a href={href} className="text-blue-600 hover:underline" {...rest}>{children}</a>;
+    }
+  }), [onNavigateToNote]);
 
   // Filter available tags based on input
   const tagSuggestions = useMemo(() => {
@@ -88,6 +122,7 @@ export const Editor: React.FC<EditorProps> = ({
     setSlashMenu(prev => ({ ...prev, isOpen: false }));
     setTagInput("");
     setIsFileMenuOpen(false);
+    setIsShareMenuOpen(false);
     // Reset height after state update
     if (!isVisualEditor) {
       setTimeout(adjustTextareaHeight, 0);
@@ -128,6 +163,31 @@ export const Editor: React.FC<EditorProps> = ({
 
   const handleDownload = () => {
     downloadNote({ ...note, title, content, tags });
+  };
+
+  const getShareUrl = () => {
+    return `${window.location.origin}/share/${note.id}`;
+  };
+
+  const handleShareToggle = () => {
+    const newStatus = !note.isShared;
+    onUpdate({
+      ...note,
+      isShared: newStatus,
+      updatedAt: Date.now()
+    });
+    if (newStatus) {
+      navigator.clipboard.writeText(getShareUrl());
+      setShowCopyFeedback(true);
+      setTimeout(() => setShowCopyFeedback(false), 2000);
+    }
+  };
+
+  const copyShareLink = () => {
+    navigator.clipboard.writeText(getShareUrl());
+    setShowCopyFeedback(true);
+    setTimeout(() => setShowCopyFeedback(false), 2000);
+    setIsShareMenuOpen(false);
   };
 
   const addTag = (newTag: string) => {
@@ -347,6 +407,42 @@ export const Editor: React.FC<EditorProps> = ({
              </div>
          </div>
          <div className="flex items-center gap-3">
+             
+             {/* Share Button */}
+             <div className="relative">
+                <button 
+                  onClick={() => note.isShared ? setIsShareMenuOpen(!isShareMenuOpen) : handleShareToggle()}
+                  className={`p-2 rounded-md transition-all ${note.isShared ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 dark:text-indigo-400' : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
+                  title="Share Note"
+                >
+                  <Share2 className={`w-4 h-4 ${note.isShared ? "fill-current" : ""}`} />
+                </button>
+                
+                {/* Share Menu */}
+                {isShareMenuOpen && note.isShared && (
+                   <div 
+                     className="absolute top-full right-0 mt-2 z-[60] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-lg p-1 w-56 animate-in fade-in zoom-in-95 duration-100"
+                     onPointerDown={(e) => e.stopPropagation()}
+                   >
+                      <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 mb-1">
+                         <span className="font-medium text-indigo-600 dark:text-indigo-400">Public Link Active</span>
+                      </div>
+                      <button 
+                        onClick={copyShareLink} 
+                        className="flex items-center gap-2 w-full px-3 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors text-left"
+                      >
+                         <Copy className="w-4 h-4" /> {showCopyFeedback ? "Copied!" : "Copy Link"}
+                      </button>
+                      <button 
+                        onClick={() => { handleShareToggle(); setIsShareMenuOpen(false); }}
+                        className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-md transition-colors text-left"
+                      >
+                         <Lock className="w-4 h-4" /> Make Private
+                      </button>
+                   </div>
+                )}
+             </div>
+
              <button onClick={togglePin} className={`p-2 rounded-md transition-all ${note.isPinned ? 'text-amber-500 bg-amber-50 dark:bg-amber-900/20' : 'text-slate-400 hover:text-amber-500 hover:bg-slate-50 dark:hover:bg-slate-800'}`} title={note.isPinned ? "Unpin Note" : "Pin Note"}>
                <Star className={`w-4 h-4 ${note.isPinned ? "fill-amber-500" : ""}`} />
              </button>
@@ -559,12 +655,12 @@ export const Editor: React.FC<EditorProps> = ({
                    <SlashMenu isOpen={slashMenu.isOpen} position={{ top: slashMenu.top, left: slashMenu.left }} filter={slashMenu.filter} selectedIndex={slashMenu.selectedIndex} onSelect={applySlashCommand} onClose={() => setSlashMenu(prev => ({ ...prev, isOpen: false }))} />
                  </div>
                  <div className="markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 h-full overflow-y-auto">
-                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
+                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
                  </div>
                </div>
              ) : isPreview && isMarkdown ? (
                <div className="max-w-3xl mx-auto markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 min-h-[50vh]">
-                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
+                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
                </div>
              ) : (
                <div className="relative max-w-3xl mx-auto">

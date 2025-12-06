@@ -76,6 +76,20 @@ export const syncService = {
     try {
       const noteRef = doc(db, 'users', user.uid, 'notes', note.id);
       await setDoc(noteRef, { ...note, updatedAt: Date.now() }, { merge: true });
+
+      // Handle Public Share Mirroring
+      const publicRef = doc(db, 'shared_notes', note.id);
+      if (note.isShared) {
+        // Remove sensitive/user-specific fields if necessary, but for now copy all
+        // We might want to strip 'userId' if it was there, but it's not in the type.
+        // Add ownerUid for reference
+        await setDoc(publicRef, { ...note, ownerUid: user.uid, updatedAt: Date.now() }, { merge: true });
+      } else {
+        // If not shared (or no longer shared), ensure it's removed from public
+        // We use deleteDoc. It's okay if it doesn't exist.
+        await deleteDoc(publicRef);
+      }
+
     } catch (e) {
       console.error("Sync push note error:", e);
     }
@@ -97,8 +111,24 @@ export const syncService = {
     if (!user) return;
     try {
       await deleteDoc(doc(db, 'users', user.uid, 'notes', noteId));
+      // Also delete from shared
+      await deleteDoc(doc(db, 'shared_notes', noteId));
     } catch (e) {
       console.error("Sync delete note error:", e);
+    }
+  },
+
+  // Get a public note (no auth required)
+  async getPublicNote(noteId: string) {
+    try {
+      const snap = await getDoc(doc(db, 'shared_notes', noteId));
+      if (snap.exists()) {
+        return snap.data();
+      }
+      return null;
+    } catch (e) {
+      console.error("Error fetching public note:", e);
+      return null;
     }
   },
 

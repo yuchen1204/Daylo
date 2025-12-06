@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { Note, Notebook, AppSettings, NoteFormat, NoteHistoryEntry } from './types';
 import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
 import { SettingsModal } from './components/SettingsModal';
+import { PublicNoteView } from './components/PublicNoteView';
 import { 
   initializeData,
   saveNote, 
@@ -17,23 +19,23 @@ import {
   updateNoteOrder,
   updateNotebookOrder
 } from './services/storage';
-import { auth, onAuthStateChanged, User, syncService } from './services/firebase'; // Added
-import { handleUserLogin } from './services/sync'; // Added
+import { auth, onAuthStateChanged, User, syncService } from './services/firebase'; 
+import { handleUserLogin } from './services/sync'; 
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
-export const App: React.FC = () => {
+const AuthenticatedApp: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Mobile sidebar state
-  const [isFocusMode, setIsFocusMode] = useState(false); // New Focus Mode state
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false); 
+  const [isFocusMode, setIsFocusMode] = useState(false); 
   const [isLoaded, setIsLoaded] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(getStoredSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   
   // Auth State
-  const [user, setUser] = useState<User | null>(null); // Added
+  const [user, setUser] = useState<User | null>(null); 
 
   // History State
   const [currentNoteHistory, setCurrentNoteHistory] = useState<NoteHistoryEntry[]>([]);
@@ -68,7 +70,6 @@ export const App: React.FC = () => {
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      // Check if user has already dismissed the banner
       const isDismissed = localStorage.getItem('pwa-banner-dismissed') === 'true';
       if (!isDismissed) {
         setShowPWABanner(true);
@@ -77,7 +78,6 @@ export const App: React.FC = () => {
 
     window.addEventListener('beforeinstallprompt', handler);
 
-    // Check if app is already installed
     const isInstalled = window.matchMedia('(display-mode: standalone)').matches;
     if (isInstalled) {
       setShowPWABanner(false);
@@ -106,7 +106,6 @@ export const App: React.FC = () => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        // Initial Sync on Login
         try {
           const newData = await handleUserLogin(currentUser);
           setNotes(newData.notes);
@@ -124,9 +123,6 @@ export const App: React.FC = () => {
     if (!user) return;
 
     const unsubNotes = syncService.subscribeNotes(user, (cloudNotes) => {
-      // Merge Strategy: Update local state if cloud note is newer
-      // For simplicity in this demo, we just update the React State. 
-      // In a real app, we must also update IndexedDB here.
       setNotes(prev => {
         const newNotes = [...prev];
         let hasChanges = false;
@@ -134,23 +130,17 @@ export const App: React.FC = () => {
         cloudNotes.forEach((cNote: any) => {
           const idx = newNotes.findIndex(n => n.id === cNote.id);
           if (idx !== -1) {
-            // Update if timestamp is newer or different
             if (cNote.updatedAt > newNotes[idx].updatedAt) {
               newNotes[idx] = cNote as Note;
-              saveNote(cNote as Note); // Update DB
+              saveNote(cNote as Note); 
               hasChanges = true;
             }
           } else {
-            // New Note
             newNotes.push(cNote as Note);
-            saveNote(cNote as Note); // Update DB
+            saveNote(cNote as Note); 
             hasChanges = true;
           }
         });
-
-        // Also handle deletions? (If note missing in cloud but present locally and marked deleted?)
-        // Deletion sync is tricky. Typically needs a "deletedAt" flag or separate collection.
-        // For now, we only sync ADD/UPDATE from cloud.
 
         return hasChanges ? newNotes : prev;
       });
@@ -186,7 +176,6 @@ export const App: React.FC = () => {
         setNotes(data.notes);
         setNotebooks(data.notebooks);
         
-        // Select first note if available
         if (data.notes.length > 0) {
           setActiveNoteId(data.notes[0].id);
         }
@@ -204,7 +193,7 @@ export const App: React.FC = () => {
     saveSettingsToStorage(settings);
   }, [settings]);
 
-  // Load History when active note changes
+  // Load History
   useEffect(() => {
     const fetchHistory = async () => {
       if (activeNoteId) {
@@ -220,14 +209,13 @@ export const App: React.FC = () => {
       }
     };
     fetchHistory();
-  }, [activeNoteId, notes]); // Reload when notes change (which implies potential save/history update)
+  }, [activeNoteId, notes]); 
 
   // --- Actions ---
 
   const handleReorderNotebooks = async (newOrder: Notebook[]) => {
-    setNotebooks(newOrder); // Optimistic
+    setNotebooks(newOrder); 
     await updateNotebookOrder(newOrder);
-    // Sync order? Notebook order is local-only for now unless we add 'order' field to schema
   };
 
   const handleReorderNotes = async (newOrder: Note[]) => {
@@ -237,7 +225,6 @@ export const App: React.FC = () => {
     });
     await updateNoteOrder(newOrder);
     
-    // Sync updated notes (order changed)
     if (user) {
       newOrder.forEach(n => syncService.pushNote(user, n));
     }
@@ -361,8 +348,8 @@ export const App: React.FC = () => {
           showPWABanner={showPWABanner}
           onInstallPWA={handleInstallPWA}
           onDismissPWABanner={handleDismissPWABanner}
-          user={user} // Passed
-          onLogin={handleUserLogin} // Passed (actually handled by AuthListener, but Sidebar might use it for immediate feedback or we can pass a dummy)
+          user={user} 
+          onLogin={handleUserLogin} 
         />
       )}
 
@@ -411,7 +398,19 @@ export const App: React.FC = () => {
         installPrompt={deferredPrompt}
         onInstallPWA={handleInstallPWA}
       />
-      <SpeedInsights />
     </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <>
+      <Routes>
+        <Route path="/" element={<AuthenticatedApp />} />
+        <Route path="/share/:noteId" element={<PublicNoteView />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <SpeedInsights />
+    </>
   );
 };

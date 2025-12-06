@@ -15,6 +15,7 @@ interface CanvasEditorProps {
   content: string;
   onChange: (newContent: string) => void;
   theme: 'light' | 'dark';
+  readOnly?: boolean;
 }
 
 interface Point {
@@ -35,7 +36,7 @@ const PRESET_COLORS = [
   '#d946ef', '#ec4899', '#ffffff', '#9ca3af'
 ];
 
-export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ content, onChange, theme }, ref) => {
+export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ content, onChange, theme, readOnly }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null); 
@@ -167,6 +168,7 @@ export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ co
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    if (readOnly) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDrawing(true);
     setStrokes(prev => [...prev, {
@@ -178,7 +180,7 @@ export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ co
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDrawing) return;
+    if (readOnly || !isDrawing) return;
     const point = getPoint(e);
     setStrokes(prev => {
       const last = prev[prev.length - 1];
@@ -188,7 +190,7 @@ export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ co
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (!isDrawing) return;
+    if (readOnly || !isDrawing) return;
     setIsDrawing(false);
     e.currentTarget.releasePointerCapture(e.pointerId);
     const newHistory = history.slice(0, historyStep + 1);
@@ -451,6 +453,7 @@ export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ co
       </div>
 
       {/* TOOLBAR */}
+      {!readOnly && (
       <div 
         ref={toolbarRef}
         onPointerDown={handleToolbarDown}
@@ -633,6 +636,7 @@ export const CanvasEditor = forwardRef<CanvasEditorRef, CanvasEditorProps>(({ co
             </button>
          </div>
       </div>
+      )}
 
       <ConfirmModal 
         isOpen={isClearModalOpen}
