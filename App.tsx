@@ -371,6 +371,8 @@ const AuthenticatedApp: React.FC = () => {
           isFocusMode={isFocusMode}
           onToggleFocusMode={() => setIsFocusMode(!isFocusMode)}
           availableTags={allTags}
+          onNavigateToNote={handleNavigateToNote}
+          user={user}
         />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 text-slate-400 dark:text-slate-500 p-6 text-center transition-colors">
