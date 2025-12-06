@@ -675,12 +675,12 @@ export const Editor: React.FC<EditorProps> = ({
                    <SlashMenu isOpen={slashMenu.isOpen} position={{ top: slashMenu.top, left: slashMenu.left }} filter={slashMenu.filter} selectedIndex={slashMenu.selectedIndex} onSelect={applySlashCommand} onClose={() => setSlashMenu(prev => ({ ...prev, isOpen: false }))} />
                  </div>
                  <div className="markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 h-full overflow-y-auto">
-                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
+                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} urlTransform={url => url}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
                  </div>
                </div>
              ) : isPreview && isMarkdown ? (
                <div className="max-w-3xl mx-auto markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 min-h-[50vh]">
-                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
+                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} urlTransform={url => url}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
                </div>
              ) : (
                <div className="relative max-w-3xl mx-auto">

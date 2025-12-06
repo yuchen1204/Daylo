@@ -112,7 +112,7 @@ export const PublicNoteView: React.FC = () => {
                    </span>
                 </div>
                 <div className="markdown-preview text-lg leading-relaxed">
-                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                   <ReactMarkdown remarkPlugins={[remarkGfm]} urlTransform={url => url}>
                      {processedContent}
                    </ReactMarkdown>
                 </div>
