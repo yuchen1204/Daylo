@@ -27,16 +27,10 @@ import {
   deleteDoc
 } from 'firebase/firestore';
 
-// Vite requires env variables to start with VITE_
-// We support both injection via process.env (from vite.config.ts) and native import.meta.env
-const firebaseConfig = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.VITE_FIREBASE_APP_ID || import.meta.env.VITE_FIREBASE_APP_ID
-};
+// Injected by vite.config.ts
+declare const __FIREBASE_CONFIG__: any;
+
+const firebaseConfig = __FIREBASE_CONFIG__;
 
 console.log("Firebase Config Check:", {
   hasApiKey: !!firebaseConfig.apiKey,
