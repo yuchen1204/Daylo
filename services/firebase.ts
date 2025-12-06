@@ -39,6 +39,9 @@ console.log("Firebase Config Check:", {
 });
 
 // TEMPORARY DEBUGGING
+// Always alert to inspect the key format even if it exists
+alert(`Debug Info:\nAPI Key Type: ${typeof firebaseConfig.apiKey}\nLength: ${firebaseConfig.apiKey?.length}\nFirst 5 chars: ${firebaseConfig.apiKey?.substring(0, 5)}\nContains Quote: ${firebaseConfig.apiKey?.includes('"')}`);
+
 if (!firebaseConfig.apiKey) {
   alert("Firebase Config Error: API Key is missing!\n" + JSON.stringify(firebaseConfig, null, 2));
 }
