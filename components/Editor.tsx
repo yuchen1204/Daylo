@@ -365,7 +365,11 @@ export const Editor: React.FC<EditorProps> = ({
   // Wiki-link processing
   const processedContent = useMemo(() => {
     if (!content) return "";
-    return content.replace(/\[\[(.*?)\]\]/g, (match, p1) => `[${p1}](note:${encodeURIComponent(p1)})`);
+    return content.replace(/\[\[(.*?)\]\]/g, (match, p1) => {
+        const title = p1.trim();
+        if (!title) return match;
+        return `[${title}](note:${encodeURIComponent(title)})`;
+    });
   }, [content]);
 
   const markdownComponents = useMemo(() => ({
@@ -375,9 +379,10 @@ export const Editor: React.FC<EditorProps> = ({
             const noteTitle = decodeURIComponent(href.replace('note:', ''));
             return (
                 <a 
-                    href="#" 
+                    href="javascript:void(0)"
                     onClick={(e) => {
                         e.preventDefault();
+                        e.stopPropagation(); // Stop propagation to prevent other clicks
                         onNavigateToNote?.(noteTitle);
                     }}
                     className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-medium bg-indigo-50 dark:bg-indigo-900/30 px-1 rounded"
@@ -388,7 +393,7 @@ export const Editor: React.FC<EditorProps> = ({
                 </a>
             );
         }
-        return <a href={href} className="text-blue-600 hover:underline" {...rest}>{children}</a>;
+        return <a href={href} className="text-blue-600 hover:underline" target="_blank" rel="noopener noreferrer" {...rest}>{children}</a>;
     }
   }), [onNavigateToNote]);
 
