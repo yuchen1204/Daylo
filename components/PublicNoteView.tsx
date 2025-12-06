@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Note } from '../types';
@@ -17,7 +16,6 @@ export const PublicNoteView: React.FC = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
-    // Check system preference for theme initially
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
       setTheme('dark');
       document.documentElement.classList.add('dark');
@@ -42,12 +40,8 @@ export const PublicNoteView: React.FC = () => {
     fetchNote();
   }, [noteId]);
 
-  // Wiki-link processing (ReadOnly)
   const processedContent = useMemo(() => {
     if (!note?.content) return "";
-    // For public view, wiki links don't really go anywhere useful unless we have a public routing system for them too.
-    // For now, we just strip the link style or leave it as text, or maybe link to a search?
-    // Let's just render them as text for simplicity in public view.
     return note.content.replace(/\[\[(.*?)\]\]/g, '$1');
   }, [note?.content]);
 
@@ -77,9 +71,9 @@ export const PublicNoteView: React.FC = () => {
   const isVisualEditor = isCanvas || isMindMap;
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col" style={{ height: '100vh', overflow: 'hidden' }}>
        {/* Header */}
-       <div className="h-16 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-6 sticky top-0 z-20 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm">
+       <div className="h-16 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-6 sticky top-0 z-20 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm shrink-0">
           <div className="flex items-center gap-2">
              <span className="font-bold text-xl tracking-tight text-indigo-600 dark:text-indigo-400">Daylo</span>
              <span className="text-slate-300 dark:text-slate-700">/</span>
@@ -91,21 +85,21 @@ export const PublicNoteView: React.FC = () => {
        </div>
 
        {/* Content */}
-       <div className="flex-1 flex flex-col relative">
+       <div className="flex-1 flex flex-col relative overflow-hidden" style={{ height: 'calc(100% - 64px)' }}>
           {isVisualEditor ? (
-            <div className="flex-1 bg-slate-100 dark:bg-slate-900 relative overflow-hidden">
+            <div className="flex-1 bg-slate-100 dark:bg-slate-900 relative overflow-hidden w-full h-full">
                {isCanvas ? (
-                 <div className="absolute inset-0 pointer-events-none">
-                    {/* Read-only canvas is complex; simpler to just show 'View only' overlay or basic render */}
-                    {/* Ideally CanvasEditor supports readonly mode. Let's pass readOnly prop if we added it, or just overlay transparent div */}
+                 <div className="absolute inset-0 pointer-events-none w-full h-full">
                     <CanvasEditor content={note.content} theme={theme} readOnly={true} onChange={()=>{}} />
                  </div>
                ) : (
-                 <MindMapEditor content={note.content} theme={theme} readOnly={true} onChange={()=>{}} />
+                 <div className="w-full h-full">
+                    <MindMapEditor content={note.content} theme={theme} readOnly={true} onChange={()=>{}} />
+                 </div>
                )}
             </div>
           ) : (
-             <div className="max-w-3xl mx-auto w-full px-6 py-10">
+             <div className="max-w-3xl mx-auto w-full px-6 py-10 overflow-y-auto h-full">
                 <h1 className="text-4xl font-bold mb-4">{note.title}</h1>
                 <div className="flex flex-wrap gap-2 mb-8">
                    {note.tags?.map(tag => (
