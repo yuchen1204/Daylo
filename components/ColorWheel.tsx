@@ -7,38 +7,53 @@ interface ColorWheelProps {
   size?: number;
 }
 
-// Helper to parse color string to HSL
+// Helper to parse color string to HSL using Canvas API (no DOM append needed)
 const parseColorToHSL = (color: string): { h: number; s: number; l: number } => {
-  const div = document.createElement('div');
-  div.style.color = color;
-  document.body.appendChild(div);
-  const computedColor = window.getComputedStyle(div).color;
-  document.body.removeChild(div);
+  // Basic fallback
+  if (!color) return { h: 0, s: 0, l: 100 };
 
-  // computedColor is usually "rgb(r, g, b)"
-  const match = computedColor.match(/\d+/g);
-  if (!match || match.length < 3) return { h: 0, s: 0, l: 100 };
-
-  let r = parseInt(match[0]) / 255;
-  let g = parseInt(match[1]) / 255;
-  let b = parseInt(match[2]) / 255;
-
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let h = 0, s = 0, l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-      case g: h = (b - r) / d + 2; break;
-      case b: h = (r - g) / d + 4; break;
-    }
-    h /= 6;
+  // Try basic regex for HSL
+  const hslMatch = color.match(/hsl\(\s*(\d+(\.\d+)?)\s*,\s*(\d+(\.\d+)?)%\s*,\s*(\d+(\.\d+)?)%\s*\)/);
+  if (hslMatch) {
+    return { h: parseFloat(hslMatch[1]), s: parseFloat(hslMatch[3]), l: parseFloat(hslMatch[5]) };
   }
 
-  return { h: h * 360, s: s * 100, l: l * 100 };
+  // Use Offscreen Canvas for robust parsing
+  // This avoids document.body.appendChild which caused issues
+  try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { h: 0, s: 0, l: 100 };
+      
+      ctx.fillStyle = color;
+      ctx.fillRect(0,0,1,1);
+      const [r, g, b] = ctx.getImageData(0,0,1,1).data;
+      
+      // RGB to HSL
+      const rN = r / 255;
+      const gN = g / 255;
+      const bN = b / 255;
+
+      const max = Math.max(rN, gN, bN);
+      const min = Math.min(rN, gN, bN);
+      let h = 0, s = 0, l = (max + min) / 2;
+
+      if (max !== min) {
+        const d = max - min;
+        s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+        switch (max) {
+          case rN: h = (gN - bN) / d + (gN < bN ? 6 : 0); break;
+          case gN: h = (bN - rN) / d + 2; break;
+          case bN: h = (rN - gN) / d + 4; break;
+        }
+        h /= 6;
+      }
+      return { h: h * 360, s: s * 100, l: l * 100 };
+  } catch (e) {
+      return { h: 0, s: 0, l: 100 };
+  }
 };
 
 export const ColorWheel: React.FC<ColorWheelProps> = ({ color, onChange, size = 200 }) => {
