@@ -371,7 +371,6 @@ const AuthenticatedApp: React.FC = () => {
           isFocusMode={isFocusMode}
           onToggleFocusMode={() => setIsFocusMode(!isFocusMode)}
           availableTags={allTags}
-          onNavigateToNote={handleNavigateToNote}
           user={user}
         />
       ) : (
