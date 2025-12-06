@@ -20,7 +20,7 @@ import {
   Tag,
   Network,
   GripVertical,
-  Download,
+  Upload,
   LogIn,
   LogOut,
   User as UserIcon,
@@ -57,7 +57,7 @@ interface SidebarProps {
   notes: Note[];
   activeNoteId: string | null;
   onSelectNote: (id: string) => void;
-  onCreateNote: (notebookId: string, title: string, format?: 'markdown' | 'txt' | 'canvas' | 'mindmap') => void;
+  onCreateNote: (notebookId: string, title: string, format?: 'markdown' | 'txt' | 'canvas' | 'mindmap', content?: string) => void;
   onDeleteNote: (id: string) => void;
   onCreateNotebook: (name: string) => void;
   onDeleteNotebook: (id: string) => void;
@@ -75,8 +75,8 @@ interface SidebarProps {
   showPWABanner?: boolean;
   onInstallPWA?: () => void;
   onDismissPWABanner?: () => void;
-  user: User | null; // Added
-  onLogin: (user: User) => void; // Added
+  user: User | null; 
+  onLogin: (user: User) => void; 
 }
 
 interface DeleteState {
@@ -267,6 +267,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [creatingNoteInNotebookId, setCreatingNoteInNotebookId] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   // Deletion State
   const [deleteState, setDeleteState] = useState<DeleteState | null>(null);
@@ -276,6 +277,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Tag Filtering State
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+
+  const handleImportClick = () => {
+    if (importInputRef.current) {
+        importInputRef.current.value = '';
+        importInputRef.current.click();
+    }
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+        const buffer = await file.arrayBuffer();
+        let text = "";
+        
+        try {
+            // Try UTF-8 first (strict)
+            const decoder = new TextDecoder('utf-8', { fatal: true });
+            text = decoder.decode(buffer);
+        } catch (err) {
+            // If failed, try GBK (common for older Chinese text files)
+            try {
+                const decoder = new TextDecoder('gbk', { fatal: true });
+                text = decoder.decode(buffer);
+            } catch (err2) {
+                // Fallback to non-fatal UTF-8 (best effort)
+                const decoder = new TextDecoder('utf-8');
+                text = decoder.decode(buffer);
+            }
+        }
+
+        const notebookId = notebooks.length > 0 ? notebooks[0].id : "default";
+        const title = file.name.replace(/\.(md|txt)$/i, "");
+        const format = file.name.toLowerCase().endsWith('.md') ? 'markdown' : 'txt';
+        
+        onCreateNote(notebookId, title, format, text);
+        
+    } catch (error) {
+        console.error("Import failed", error);
+        alert("Failed to import file.");
+    }
+  };
 
   // DnD Sensors
   const sensors = useSensors(
@@ -510,9 +554,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <h1 className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1.5 pl-2">
                <Book className="w-3.5 h-3.5" /> Library
             </h1>
-            <button onClick={startCreateNotebook} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="New Notebook">
-               <FolderPlus className="w-4 h-4" />
-             </button>
+            <div className="flex items-center gap-1">
+                <input 
+                    type="file" 
+                    ref={importInputRef} 
+                    onChange={handleFileChange} 
+                    accept=".md,.txt" 
+                    className="hidden" 
+                />
+                <button onClick={handleImportClick} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Import Markdown/Text">
+                   <Upload className="w-4 h-4" />
+                </button>
+                <button onClick={startCreateNotebook} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="New Notebook">
+                   <FolderPlus className="w-4 h-4" />
+                 </button>
+            </div>
           </div>
         </div>
 

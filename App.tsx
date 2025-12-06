@@ -251,13 +251,13 @@ const AuthenticatedApp: React.FC = () => {
     }
   };
 
-  const handleCreateNote = async (notebookId: string, title?: string, format?: NoteFormat) => {
+  const handleCreateNote = async (notebookId: string, title?: string, format?: NoteFormat, content: string = "") => {
     if (!notebooks.find(n => n.id === notebookId)) {
       if (notebooks.length > 0) notebookId = notebooks[0].id;
       else return; 
     }
     const finalFormat = format || settings.defaultNoteFormat;
-    const newNote = createNewNote(notebookId, finalFormat, title);
+    const newNote = createNewNote(notebookId, finalFormat, title, content);
     setNotes(prev => [newNote, ...prev]);
     setActiveNoteId(newNote.id);
     await saveNote(newNote);

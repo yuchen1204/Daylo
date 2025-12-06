@@ -378,13 +378,13 @@ export const downloadNote = (note: Note) => {
   document.body.removeChild(element);
 };
 
-export const createNewNote = (notebookId: string, format: NoteFormat = 'markdown', title: string = ''): Note => {
+export const createNewNote = (notebookId: string, format: NoteFormat = 'markdown', title: string = '', content: string = ''): Note => {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
     notebookId,
     title: title,
-    content: '',
+    content: content,
     createdAt: now,
     updatedAt: now,
     tags: [],
