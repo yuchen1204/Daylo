@@ -137,21 +137,147 @@ export const MindMapEditor: React.FC<MindMapEditorProps> = ({ content, onChange,
 
 
 
-  // Helper: Get distance between first two pointers
-
-  const getPinchDistance = () => {
-
-    if (activePointers.current.size < 2) return null;
-
-    const points = Array.from(activePointers.current.values());
-
-    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-
-  };
+    // Helper: Get distance between first two pointers
 
 
 
-  // --- Pointer Events (Unified) ---
+    const getPinchDistance = () => {
+
+
+
+      if (activePointers.current.size < 2) return null;
+
+
+
+      const points = Array.from(activePointers.current.values());
+
+
+
+      return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+
+
+
+    };
+
+
+
+  
+
+
+
+    // Helper: Center view on root node
+
+
+
+    const centerRoot = useCallback(() => {
+
+
+
+      const root = nodes.find(n => !n.parentId) || nodes[0];
+
+
+
+      if (!root || !containerRef.current) return;
+
+
+
+  
+
+
+
+      const viewportW = containerRef.current.clientWidth;
+
+
+
+      const viewportH = containerRef.current.clientHeight;
+
+
+
+      
+
+
+
+      // Assume node size roughly (or calculate better if possible, but approximation is fine)
+
+
+
+      const nodeW = 180; 
+
+
+
+      const nodeH = 40;
+
+
+
+  
+
+
+
+      const targetX = (viewportW - nodeW) / 2 - root.x;
+
+
+
+      const targetY = (viewportH - nodeH) / 2 - root.y;
+
+
+
+  
+
+
+
+      setScale(1);
+
+
+
+      setOffset({ x: targetX, y: targetY });
+
+
+
+    }, [nodes]);
+
+
+
+  
+
+
+
+    // Auto-center for read-only mode on load
+
+
+
+    useEffect(() => {
+
+
+
+      if (readOnly && nodes.length > 0) {
+
+
+
+         // Small timeout to ensure layout is ready
+
+
+
+         const timer = setTimeout(centerRoot, 100);
+
+
+
+         return () => clearTimeout(timer);
+
+
+
+      }
+
+
+
+    }, [readOnly, nodes.length === 0]); // Trigger when nodes first populate
+
+
+
+  
+
+
+
+    // --- Pointer Events (Unified) ---
 
 
 
@@ -739,23 +865,23 @@ export const MindMapEditor: React.FC<MindMapEditorProps> = ({ content, onChange,
 
             <div className="h-px bg-slate-100 dark:bg-slate-700 mx-1" />
 
-            <button onClick={() => setScale(s => Math.max(s - 0.1, 0.2))} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400">
+                        <button onClick={() => setScale(s => Math.max(s - 0.1, 0.2))} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400">
 
-               <Minus className="w-5 h-5" />
+                           <Minus className="w-5 h-5" />
 
-            </button>
+                        </button>
 
-            <div className="h-px bg-slate-100 dark:bg-slate-700 mx-1" />
+                        <div className="h-px bg-slate-100 dark:bg-slate-700 mx-1" />
 
-            <button onClick={() => { setScale(1); setOffset({x:0, y:0}); }} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400">
+                        <button onClick={centerRoot} className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-500 dark:text-slate-400" title="Reset View">
 
-               <Move className="w-5 h-5" />
+                           <Move className="w-5 h-5" />
 
-            </button>
+                        </button>
 
-         </div>
+                     </div>
 
-      </div>
+                  </div>
 
 
 
