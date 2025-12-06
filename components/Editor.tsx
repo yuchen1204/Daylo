@@ -23,7 +23,6 @@ interface EditorProps {
   isFocusMode: boolean;
   onToggleFocusMode: () => void;
   availableTags?: string[];
-  onNavigateToNote?: (title: string) => void;
   user?: User | null;
 }
 
@@ -35,7 +34,6 @@ export const Editor: React.FC<EditorProps> = ({
   isFocusMode,
   onToggleFocusMode,
   availableTags = [],
-  onNavigateToNote,
   user
 }) => {
   const [title, setTitle] = useState(note.title);
@@ -362,41 +360,6 @@ export const Editor: React.FC<EditorProps> = ({
     return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
   };
 
-  // Wiki-link processing
-  const processedContent = useMemo(() => {
-    if (!content) return "";
-    return content.replace(/\[\[(.*?)\]\]/g, (match, p1) => {
-        const title = p1.trim();
-        if (!title) return match;
-        return `[${title}](note:${encodeURIComponent(title)})`;
-    });
-  }, [content]);
-
-  const markdownComponents = useMemo(() => ({
-    a: (props: any) => {
-        const { href, children, ...rest } = props;
-        if (href?.startsWith('note:')) {
-            const noteTitle = decodeURIComponent(href.replace('note:', ''));
-            return (
-                <a 
-                    href="javascript:void(0)"
-                    onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation(); // Stop propagation to prevent other clicks
-                        onNavigateToNote?.(noteTitle);
-                    }}
-                    className="text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-medium bg-indigo-50 dark:bg-indigo-900/30 px-1 rounded"
-                    title={`Go to: ${noteTitle}`}
-                    {...rest}
-                >
-                    {children}
-                </a>
-            );
-        }
-        return <a href={href} className="text-blue-600 hover:underline" target="_blank" rel="noopener noreferrer" {...rest}>{children}</a>;
-    }
-  }), [onNavigateToNote]);
-
   return (
     <div className="flex-1 flex flex-col h-full relative bg-white dark:bg-slate-950 transition-colors">
       {/* Top Bar */}
@@ -680,12 +643,12 @@ export const Editor: React.FC<EditorProps> = ({
                    <SlashMenu isOpen={slashMenu.isOpen} position={{ top: slashMenu.top, left: slashMenu.left }} filter={slashMenu.filter} selectedIndex={slashMenu.selectedIndex} onSelect={applySlashCommand} onClose={() => setSlashMenu(prev => ({ ...prev, isOpen: false }))} />
                  </div>
                  <div className="markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 h-full overflow-y-auto">
-                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} urlTransform={url => url}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
+                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
                  </div>
                </div>
              ) : isPreview && isMarkdown ? (
                <div className="max-w-3xl mx-auto markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 min-h-[50vh]">
-                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} urlTransform={url => url}>{processedContent}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
+                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
                </div>
              ) : (
                <div className="relative max-w-3xl mx-auto">
