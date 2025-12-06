@@ -186,13 +186,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
                      </div>
                   </div>
                 </div>
-
-                {/* DEBUG SECTION */}
-                <div className="pt-4 border-t border-dashed border-slate-200 dark:border-slate-700">
-                  <p className="text-[10px] font-mono text-slate-400 break-all">
-                    Auth Domain: {import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "Not Set"}
-                  </p>
-                </div>
               </div>
             )}
 
