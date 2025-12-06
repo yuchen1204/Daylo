@@ -38,6 +38,11 @@ console.log("Firebase Config Check:", {
   hasProjectId: !!firebaseConfig.projectId,
 });
 
+// TEMPORARY DEBUGGING
+if (!firebaseConfig.apiKey) {
+  alert("Firebase Config Error: API Key is missing!\n" + JSON.stringify(firebaseConfig, null, 2));
+}
+
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
