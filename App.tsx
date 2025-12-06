@@ -19,6 +19,7 @@ import {
 } from './services/storage';
 import { auth, onAuthStateChanged, User, syncService } from './services/firebase'; // Added
 import { handleUserLogin } from './services/sync'; // Added
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 export const App: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -410,6 +411,7 @@ export const App: React.FC = () => {
         installPrompt={deferredPrompt}
         onInstallPWA={handleInstallPWA}
       />
+      <SpeedInsights />
     </div>
   );
 };
