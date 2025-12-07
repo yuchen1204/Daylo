@@ -1,15 +1,15 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Note, Notebook, NoteHistoryEntry } from '../types';
-import { 
-  Plus, 
-  Trash2, 
-  Search, 
-  FileText, 
-  Settings, 
-  Book, 
-  ChevronRight, 
-  ChevronDown, 
-  FolderPlus, 
+import {
+  Plus,
+  Trash2,
+  Search,
+  FileText,
+  Settings,
+  Book,
+  ChevronRight,
+  ChevronDown,
+  FolderPlus,
   FilePlus,
   Palette,
   X,
@@ -24,7 +24,8 @@ import {
   LogIn,
   LogOut,
   User as UserIcon,
-  Cloud
+  Cloud,
+  Download
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { HistoryCompareModal } from './HistoryCompareModal';
