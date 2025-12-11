@@ -38,3 +38,4 @@ This is a local-first React PWA with Firebase sync for Markdown note-taking.
 - **Icons**: Lucide React
 - **Drag & Drop**: @dnd-kit
 - **Backend**: Firebase (Auth, Realtime Database)
+
