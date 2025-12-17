@@ -5,12 +5,12 @@ import { Sidebar } from './components/Sidebar';
 import { Editor } from './components/Editor';
 import { SettingsModal } from './components/SettingsModal';
 import { PublicNoteView } from './components/PublicNoteView';
-import { 
+import {
   initializeData,
-  saveNote, 
-  deleteNote, 
-  createNewNote, 
-  getStoredSettings, 
+  saveNote,
+  deleteNote,
+  createNewNote,
+  getStoredSettings,
   saveSettingsToStorage,
   saveNotebook,
   deleteNotebook,
@@ -19,8 +19,8 @@ import {
   updateNoteOrder,
   updateNotebookOrder
 } from './services/storage';
-import { auth, onAuthStateChanged, User, syncService } from './services/firebase'; 
-import { handleUserLogin } from './services/sync'; 
+import { auth, onAuthStateChanged, User, syncService } from './services/firebase';
+import { handleUserLogin } from './services/sync';
 import { SpeedInsights } from "@vercel/speed-insights/react";
 
 const AuthenticatedApp: React.FC = () => {
@@ -28,18 +28,18 @@ const AuthenticatedApp: React.FC = () => {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false); 
-  const [isFocusMode, setIsFocusMode] = useState(false); 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isFocusMode, setIsFocusMode] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(getStoredSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  
+
   // Auth State
-  const [user, setUser] = useState<User | null>(null); 
+  const [user, setUser] = useState<User | null>(null);
 
   // History State
   const [currentNoteHistory, setCurrentNoteHistory] = useState<NoteHistoryEntry[]>([]);
-  
+
   // PWA Install State
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showPWABanner, setShowPWABanner] = useState(false);
@@ -206,7 +206,7 @@ const AuthenticatedApp: React.FC = () => {
         const data = await initializeData();
         setNotes(data.notes);
         setNotebooks(data.notebooks);
-        
+
         if (data.notes.length > 0) {
           setActiveNoteId(data.notes[0].id);
         }
@@ -219,36 +219,19 @@ const AuthenticatedApp: React.FC = () => {
     init();
   }, []);
 
-  // Persist settings
-  useEffect(() => {
-    saveSettingsToStorage(settings);
-    if (user) {
-      syncService.pushSettings(user, settings);
-    }
-  }, [settings, user]);
-
-  // Load History
-  useEffect(() => {
-    const fetchHistory = async () => {
-      if (activeNoteId) {
-        try {
-          const history = await getNoteHistory(activeNoteId);
-          setCurrentNoteHistory(history);
-        } catch (e) {
-          console.error("Failed to load history", e);
-          setCurrentNoteHistory([]);
-        }
-      } else {
-        setCurrentNoteHistory([]);
-      }
-    };
-    fetchHistory();
-  }, [activeNoteId, notes]); 
 
   // --- Actions ---
 
+  const handleSaveSettings = (newSettings: AppSettings) => {
+    setSettings(newSettings);
+    saveSettingsToStorage(newSettings);
+    if (user) {
+      syncService.pushSettings(user, newSettings);
+    }
+  };
+
   const handleReorderNotebooks = async (newOrder: Notebook[]) => {
-    setNotebooks(newOrder); 
+    setNotebooks(newOrder);
     await updateNotebookOrder(newOrder);
   };
 
@@ -258,7 +241,7 @@ const AuthenticatedApp: React.FC = () => {
       return prev.map(n => reorderedMap.get(n.id) || n);
     });
     await updateNoteOrder(newOrder);
-    
+
     if (user) {
       newOrder.forEach(n => syncService.pushNote(user, n));
     }
@@ -335,10 +318,11 @@ const AuthenticatedApp: React.FC = () => {
   };
 
   const toggleTheme = () => {
-    setSettings(prev => ({
-      ...prev,
-      theme: prev.theme === 'light' ? 'dark' : 'light'
-    }));
+    const newSettings = {
+      ...settings,
+      theme: settings.theme === 'light' ? 'dark' : 'light'
+    };
+    handleSaveSettings(newSettings);
   };
 
   if (!isLoaded) {
@@ -357,7 +341,7 @@ const AuthenticatedApp: React.FC = () => {
   return (
     <div className="flex h-full w-full bg-white dark:bg-slate-950 relative">
       {!isFocusMode && (
-        <Sidebar 
+        <Sidebar
           notebooks={notebooks}
           notes={notes}
           activeNoteId={activeNoteId}
@@ -383,13 +367,13 @@ const AuthenticatedApp: React.FC = () => {
           showPWABanner={showPWABanner}
           onInstallPWA={handleInstallPWA}
           onDismissPWABanner={handleDismissPWABanner}
-          user={user} 
-          onLogin={handleUserLogin} 
+          user={user}
+          onLogin={handleUserLogin}
         />
       )}
 
       {isSidebarOpen && !isFocusMode && (
-        <div 
+        <div
           className="fixed inset-0 bg-black/20 backdrop-blur-sm md:hidden"
           style={{ zIndex: 9990 }}
           onClick={() => setIsSidebarOpen(false)}
@@ -397,9 +381,9 @@ const AuthenticatedApp: React.FC = () => {
       )}
 
       {activeNote ? (
-        <Editor 
+        <Editor
           key={`${activeNote.id}-${editorKey}`}
-          note={activeNote} 
+          note={activeNote}
           onUpdate={handleUpdateNote}
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -411,7 +395,7 @@ const AuthenticatedApp: React.FC = () => {
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 text-slate-400 dark:text-slate-500 p-6 text-center transition-colors">
             {!isFocusMode && (
-              <button 
+              <button
                   onClick={() => setIsSidebarOpen(!isSidebarOpen)}
                   className="absolute top-4 left-4 md:hidden text-slate-600 dark:text-slate-400"
               >
@@ -426,11 +410,11 @@ const AuthenticatedApp: React.FC = () => {
         </div>
       )}
 
-      <SettingsModal 
+      <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}
-        onSave={setSettings}
+        onSave={handleSaveSettings}
         installPrompt={deferredPrompt}
         onInstallPWA={handleInstallPWA}
       />

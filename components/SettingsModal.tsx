@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { AppSettings, NoteFormat } from '../types';
-import { X, FileText, FileType, Clock, History, Palette, Network, Settings, Type, Grid, GitGraph, Download } from 'lucide-react';
+import { X, Settings, Type, Grid, GitGraph } from 'lucide-react';
+import { GeneralSettings } from './settings/GeneralSettings';
+import { MarkdownSettings } from './settings/MarkdownSettings';
+import { CanvasSettings } from './settings/CanvasSettings';
+import { MindmapSettings } from './settings/MindmapSettings';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -72,7 +76,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
   };
 
   const renderSidebar = () => (
-    <div className="w-40 md:w-48 border-r border-slate-100 dark:border-slate-800 p-2 flex flex-col gap-1">
+    <div className="w-full md:w-48 border-b md:border-b-0 md:border-r border-slate-100 dark:border-slate-800 p-2 flex flex-row md:flex-col gap-1 overflow-x-auto">
       <button 
         onClick={() => setActiveTab('general')}
         className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'general' ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
@@ -112,203 +116,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
           </button>
         </div>
 
-        <div className="flex flex-1 min-h-0">
+        <div className="flex flex-col md:flex-row flex-1 min-h-0">
           {renderSidebar()}
 
           {/* Content */}
           <div className="flex-1 overflow-y-auto p-6">
-            {/* General Tab */}
             {activeTab === 'general' && (
-              <div className="space-y-8">
-                {/* PWA Install Button */}
-                {installPrompt && onInstallPWA && (
-                  <div className="bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800 p-4 rounded-lg flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-semibold text-indigo-900 dark:text-indigo-300 flex items-center gap-2">
-                        <Download className="w-4 h-4" /> Install App
-                      </h4>
-                      <p className="text-xs text-indigo-700 dark:text-indigo-400 mt-1">
-                        Install Daylo on your device for offline access.
-                      </p>
-                    </div>
-                    <button 
-                      onClick={onInstallPWA}
-                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded shadow-sm transition-colors"
-                    >
-                      Install
-                    </button>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3">Default Format</label>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    {(['markdown', 'txt', 'canvas', 'mindmap'] as NoteFormat[]).map(fmt => (
-                      <button
-                        key={fmt}
-                        onClick={() => updateLocal('defaultNoteFormat', fmt)}
-                        className={`flex flex-col items-center justify-center p-3 rounded-lg border-2 text-sm font-medium transition-all gap-2 capitalize ${
-                          localSettings.defaultNoteFormat === fmt
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 dark:border-indigo-500'
-                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-600'
-                        }`}
-                      >
-                        {fmt === 'markdown' && <FileType className="w-5 h-5" />}
-                        {fmt === 'txt' && <FileText className="w-5 h-5" />}
-                        {fmt === 'canvas' && <Palette className="w-5 h-5" />}
-                        {fmt === 'mindmap' && <Network className="w-5 h-5" />}
-                        <span>{fmt}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
-                     <History className="w-4 h-4 text-indigo-500" /> History Snapshots
-                  </label>
-                  <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-100 dark:border-slate-700">
-                     <div className="flex flex-col sm:flex-row gap-3">
-                        <input 
-                          type="number" min="1" disabled={snapshotUnit === 'changes'}
-                          value={snapshotValue} onChange={(e) => setSnapshotValue(Math.max(1, parseInt(e.target.value) || 1))}
-                          className={`w-full sm:w-24 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none ${snapshotUnit === 'changes' ? 'opacity-50 cursor-not-allowed' : ''}`}
-                        />
-                        <select
-                          value={snapshotUnit} onChange={(e) => setSnapshotUnit(e.target.value as TimeUnit)}
-                          className="w-full sm:flex-1 px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
-                        >
-                          <option value="seconds">Seconds</option>
-                          <option value="minutes">Minutes</option>
-                          <option value="hours">Hours</option>
-                          <option value="changes">Every Change (Instant)</option>
-                        </select>
-                     </div>
-                  </div>
-                </div>
-              </div>
+              <GeneralSettings
+                localSettings={localSettings}
+                updateLocal={updateLocal}
+                snapshotValue={snapshotValue}
+                setSnapshotValue={setSnapshotValue}
+                snapshotUnit={snapshotUnit}
+                setSnapshotUnit={setSnapshotUnit}
+                installPrompt={installPrompt}
+                onInstallPWA={onInstallPWA}
+              />
             )}
-
-            {/* Markdown Tab */}
             {activeTab === 'markdown' && (
-              <div className="space-y-6">
-                <h3 className="text-lg font-medium text-slate-800 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800 pb-2">Markdown Editor</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Font Family</label>
-                    <select
-                      value={localSettings.markdown.fontFamily}
-                      onChange={(e) => updateNested('markdown', 'fontFamily', e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
-                    >
-                      <option value="sans">Sans-Serif (Inter)</option>
-                      <option value="serif">Serif (Merriweather)</option>
-                      <option value="mono">Monospace (JetBrains Mono)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Font Size ({localSettings.markdown.fontSize}px)</label>
-                    <input
-                      type="range" min="12" max="24" step="1"
-                      value={localSettings.markdown.fontSize}
-                      onChange={(e) => updateNested('markdown', 'fontSize', parseInt(e.target.value))}
-                      className="w-full accent-indigo-600"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Line Height ({localSettings.markdown.lineHeight})</label>
-                    <input
-                      type="range" min="1.0" max="2.0" step="0.1"
-                      value={localSettings.markdown.lineHeight}
-                      onChange={(e) => updateNested('markdown', 'lineHeight', parseFloat(e.target.value))}
-                      className="w-full accent-indigo-600"
-                    />
-                  </div>
-                </div>
-              </div>
+              <MarkdownSettings localSettings={localSettings} updateNested={updateNested} />
             )}
-
-            {/* Canvas Tab */}
             {activeTab === 'canvas' && (
-              <div className="space-y-6">
-                <h3 className="text-lg font-medium text-slate-800 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800 pb-2">Canvas</h3>
-                
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Show Grid</span>
-                    <input
-                      type="checkbox"
-                      checked={localSettings.canvas.showGrid}
-                      onChange={(e) => updateNested('canvas', 'showGrid', e.target.checked)}
-                      className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Snap to Grid</span>
-                    <input
-                      type="checkbox"
-                      checked={localSettings.canvas.snapToGrid}
-                      onChange={(e) => updateNested('canvas', 'snapToGrid', e.target.checked)}
-                      className="w-5 h-5 text-indigo-600 rounded focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Grid Size ({localSettings.canvas.gridSize}px)</label>
-                    <input
-                      type="range" min="10" max="100" step="5"
-                      value={localSettings.canvas.gridSize}
-                      onChange={(e) => updateNested('canvas', 'gridSize', parseInt(e.target.value))}
-                      className="w-full accent-indigo-600"
-                    />
-                  </div>
-                </div>
-              </div>
+              <CanvasSettings localSettings={localSettings} updateNested={updateNested} />
             )}
-
-            {/* MindMap Tab */}
             {activeTab === 'mindmap' && (
-              <div className="space-y-6">
-                <h3 className="text-lg font-medium text-slate-800 dark:text-slate-200 border-b border-slate-100 dark:border-slate-800 pb-2">MindMap</h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Default Layout</label>
-                    <select
-                      value={localSettings.mindmap.layout}
-                      onChange={(e) => updateNested('mindmap', 'layout', e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
-                    >
-                      <option value="radial">Radial (Star)</option>
-                      <option value="horizontal">Horizontal (Tree)</option>
-                      <option value="vertical">Vertical (Org Chart)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">Connection Style</label>
-                    <select
-                      value={localSettings.mindmap.curveStyle}
-                      onChange={(e) => updateNested('mindmap', 'curveStyle', e.target.value)}
-                      className="w-full px-3 py-2 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none"
-                    >
-                      <option value="bezier">Bezier Curve</option>
-                      <option value="step">Step Line</option>
-                      <option value="straight">Straight Line</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
+              <MindmapSettings localSettings={localSettings} updateNested={updateNested} />
             )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
+        <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row justify-end gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
           <button
             onClick={onClose}
             className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-sm font-medium transition-colors"
