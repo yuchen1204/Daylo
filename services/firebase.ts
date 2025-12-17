@@ -73,23 +73,33 @@ export const syncService = {
   // Push a single note to Firestore
   async pushNote(user: User, note: any) {
     if (!user) return;
+
+    const batch = writeBatch(db);
+    const timestamp = Date.now();
+
+    // 1. Update the private note
+    const privateNoteRef = doc(db, 'users', user.uid, 'notes', note.id);
+    batch.set(privateNoteRef, { ...note, updatedAt: timestamp }, { merge: true });
+
+    // 2. If the note is public, update the shared copy as well
+    if (note.accessInfo?.isPublic && note.accessInfo?.publicLinkId) {
+      const publicNoteRef = doc(db, 'shared_notes', note.accessInfo.publicLinkId);
+      const publicNoteData = {
+          id: note.id,
+          title: note.title || "Untitled",
+          content: note.content || "",
+          format: note.format || "markdown",
+          tags: note.tags || [],
+          createdAt: note.createdAt || timestamp,
+          updatedAt: timestamp,
+          ownerId: user.uid,
+          isPublic: true
+      };
+      batch.set(publicNoteRef, publicNoteData);
+    }
+
     try {
-      const noteRef = doc(db, 'users', user.uid, 'notes', note.id);
-      await setDoc(noteRef, { ...note, updatedAt: Date.now() }, { merge: true });
-
-      // Handle Public Share Mirroring
-      const publicRef = doc(db, 'shared_notes', note.id);
-      if (note.isShared) {
-        // Remove sensitive/user-specific fields if necessary, but for now copy all
-        // We might want to strip 'userId' if it was there, but it's not in the type.
-        // Add ownerUid for reference
-        await setDoc(publicRef, { ...note, ownerUid: user.uid, updatedAt: Date.now() }, { merge: true });
-      } else {
-        // If not shared (or no longer shared), ensure it's removed from public
-        // We use deleteDoc. It's okay if it doesn't exist.
-        await deleteDoc(publicRef);
-      }
-
+        await batch.commit();
     } catch (e) {
       console.error("Sync push note error:", e);
     }
@@ -110,18 +120,36 @@ export const syncService = {
   async deleteNote(user: User, noteId: string) {
     if (!user) return;
     try {
-      await deleteDoc(doc(db, 'users', user.uid, 'notes', noteId));
-      // Also delete from shared
-      await deleteDoc(doc(db, 'shared_notes', noteId));
+        const privateNoteRef = doc(db, 'users', user.uid, 'notes', noteId);
+
+        // We need to get the note to check if it has a public link
+        const noteSnap = await getDoc(privateNoteRef);
+
+        const batch = writeBatch(db);
+
+        // Delete the private note
+        batch.delete(privateNoteRef);
+
+        // If it was public, delete the shared copy
+        if (noteSnap.exists()) {
+            const noteData = noteSnap.data();
+            if (noteData.accessInfo?.isPublic && noteData.accessInfo?.publicLinkId) {
+                const publicNoteRef = doc(db, 'shared_notes', noteData.accessInfo.publicLinkId);
+                batch.delete(publicNoteRef);
+            }
+        }
+
+        await batch.commit();
+
     } catch (e) {
       console.error("Sync delete note error:", e);
     }
   },
 
   // Get a public note (no auth required)
-  async getPublicNote(noteId: string) {
+  async getPublicNote(linkId: string) {
     try {
-      const snap = await getDoc(doc(db, 'shared_notes', noteId));
+      const snap = await getDoc(doc(db, 'shared_notes', linkId));
       if (snap.exists()) {
         return snap.data();
       }
@@ -129,6 +157,63 @@ export const syncService = {
     } catch (e) {
       console.error("Error fetching public note:", e);
       return null;
+    }
+  },
+
+  // Share/Unshare a note
+  async shareNote(user: User, note: any, enable: boolean) {
+    if (!user || !note) return;
+    
+    // Determine Link ID (reuse existing or generate new)
+    const linkId = note.accessInfo?.publicLinkId || crypto.randomUUID();
+
+    console.log(`[Share] Toggling share: ${enable} for note ${note.id} by user ${user.uid}`);
+
+    try {
+        if (enable) {
+            // Explicitly construct public note data to ensure ownerId is top-level and correct
+            const publicNoteData = {
+                id: note.id,
+                title: note.title || "Untitled",
+                content: note.content || "",
+                format: note.format || "markdown",
+                tags: note.tags || [],
+                createdAt: note.createdAt || Date.now(),
+                updatedAt: Date.now(),
+                ownerId: user.uid, // CRITICAL: This must match request.auth.uid for the security rule
+                // We do NOT include the full accessInfo here to avoid confusion, 
+                // but we can include a flag if needed.
+                isPublic: true 
+            };
+
+            // Write to shared_notes collection using linkId as key
+            await setDoc(doc(db, 'shared_notes', linkId), publicNoteData);
+        } else {
+            // Remove from shared_notes
+            // Use the linkId stored on the note if available
+            const targetLinkId = note.accessInfo?.publicLinkId;
+            if (targetLinkId) {
+                await deleteDoc(doc(db, 'shared_notes', targetLinkId));
+            }
+        }
+
+        // Update the private note's access info
+        const accessInfo = {
+            isPublic: enable,
+            sharedWithCount: note.accessInfo?.sharedWithCount || 0,
+            publicLinkId: enable ? linkId : null
+        };
+
+        await setDoc(doc(db, 'users', user.uid, 'notes', note.id), {
+            accessInfo,
+            updatedAt: Date.now()
+        }, { merge: true });
+
+        return enable ? linkId : null;
+
+    } catch (e) {
+        console.error("Error sharing note:", e);
+        throw e;
     }
   },
 

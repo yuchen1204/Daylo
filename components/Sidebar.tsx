@@ -27,7 +27,9 @@ import {
   Cloud,
   Download
 } from 'lucide-react';
+import { ShareModal } from './ShareModal';
 import { ConfirmModal } from './ConfirmModal';
+import { Share2 } from 'lucide-react';
 import { HistoryCompareModal } from './HistoryCompareModal';
 import { LoginModal } from './LoginModal'; // Added
 import { getTagColor } from '../constants';

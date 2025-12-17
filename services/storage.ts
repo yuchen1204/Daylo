@@ -378,18 +378,23 @@ export const downloadNote = (note: Note) => {
   document.body.removeChild(element);
 };
 
-export const createNewNote = (notebookId: string, format: NoteFormat = 'markdown', title: string = '', content: string = ''): Note => {
+export const createNewNote = (notebookId: string, userId: string, format: NoteFormat = 'markdown', title: string = '', content: string = ''): Note => {
   const now = Date.now();
   return {
     id: crypto.randomUUID(),
     notebookId,
+    ownerId: userId,
     title: title,
     content: content,
     createdAt: now,
     updatedAt: now,
     tags: [],
     format: format,
-    isPinned: false
+    isPinned: false,
+    accessInfo: {
+      isPublic: false,
+      sharedWithCount: 0
+    }
   };
 };
 

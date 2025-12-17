@@ -13,7 +13,7 @@ import { getTagColor } from '../constants';
 import { CanvasEditor, CanvasEditorRef } from './CanvasEditor';
 import { MindMapEditor } from './MindMapEditor';
 
-import { auth, User } from '../services/firebase';
+import { auth, User, syncService } from '../services/firebase';
 
 interface EditorProps {
   note: Note;
@@ -138,24 +138,43 @@ export const Editor: React.FC<EditorProps> = ({
   };
 
   const getShareUrl = () => {
-    return `${window.location.origin}/share/${note.id}`;
+    const linkId = note.accessInfo?.publicLinkId;
+    if (!linkId) return "";
+    return `${window.location.origin}/share/${linkId}`;
   };
 
-  const handleShareToggle = () => {
+  const handleShareToggle = async () => {
     if (!user) {
       alert("Please sign in to share notes.");
       return;
     }
-    const newStatus = !note.isShared;
-    onUpdate({
-      ...note,
-      isShared: newStatus,
-      updatedAt: Date.now()
-    });
-    if (newStatus) {
-      navigator.clipboard.writeText(getShareUrl());
-      setShowCopyFeedback(true);
-      setTimeout(() => setShowCopyFeedback(false), 2000);
+    
+    const isCurrentlyShared = note.accessInfo?.isPublic || false;
+    const newStatus = !isCurrentlyShared;
+    
+    try {
+        const linkId = await syncService.shareNote(user, note, newStatus);
+        
+        onUpdate({
+          ...note,
+          accessInfo: {
+              isPublic: newStatus,
+              sharedWithCount: note.accessInfo?.sharedWithCount || 0,
+              publicLinkId: linkId || undefined
+          },
+          updatedAt: Date.now()
+        });
+        
+        if (newStatus && linkId) {
+            // Re-calculate URL with the new Link ID
+            const url = `${window.location.origin}/share/${linkId}`;
+            navigator.clipboard.writeText(url);
+            setShowCopyFeedback(true);
+            setTimeout(() => setShowCopyFeedback(false), 2000);
+        }
+    } catch (error) {
+        console.error("Failed to toggle share:", error);
+        alert("Failed to update share settings.");
     }
   };
 
@@ -392,22 +411,22 @@ export const Editor: React.FC<EditorProps> = ({
                       alert("Please sign in to share notes.");
                       return;
                     }
-                    note.isShared ? setIsShareMenuOpen(!isShareMenuOpen) : handleShareToggle();
+                    note.accessInfo?.isPublic ? setIsShareMenuOpen(!isShareMenuOpen) : handleShareToggle();
                   }}
                   className={`p-2 rounded-md transition-all ${
                     !user 
                       ? 'text-slate-300 dark:text-slate-600 cursor-not-allowed' 
-                      : note.isShared 
+                      : note.accessInfo?.isPublic 
                         ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 dark:text-indigo-400' 
                         : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                   }`}
                   title={!user ? "Sign in to Share" : "Share Note"}
                 >
-                  <Share2 className={`w-4 h-4 ${note.isShared ? "fill-current" : ""}`} />
+                  <Share2 className={`w-4 h-4 ${note.accessInfo?.isPublic ? "fill-current" : ""}`} />
                 </button>
                 
                 {/* Share Menu */}
-                {isShareMenuOpen && note.isShared && (
+                {isShareMenuOpen && note.accessInfo?.isPublic && (
                    <div 
                      className="absolute top-full right-0 mt-2 z-[60] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-lg p-1 w-56 animate-in fade-in zoom-in-95 duration-100"
                      onPointerDown={(e) => e.stopPropagation()}

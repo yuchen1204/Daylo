@@ -9,7 +9,7 @@ import { CanvasEditor } from './CanvasEditor';
 import { MindMapEditor } from './MindMapEditor';
 
 export const PublicNoteView: React.FC = () => {
-  const { noteId } = useParams<{ noteId: string }>();
+  const { linkId } = useParams<{ linkId: string }>();
   const [note, setNote] = useState<Note | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,9 +22,9 @@ export const PublicNoteView: React.FC = () => {
     }
 
     const fetchNote = async () => {
-      if (!noteId) return;
+      if (!linkId) return;
       try {
-        const data = await syncService.getPublicNote(noteId);
+        const data = await syncService.getPublicNote(linkId);
         if (data) {
           setNote(data as Note);
         } else {
@@ -38,7 +38,7 @@ export const PublicNoteView: React.FC = () => {
     };
 
     fetchNote();
-  }, [noteId]);
+  }, [linkId]);
 
   const processedContent = useMemo(() => {
     if (!note?.content) return "";

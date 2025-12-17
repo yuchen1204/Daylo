@@ -252,12 +252,13 @@ const AuthenticatedApp: React.FC = () => {
   };
 
   const handleCreateNote = async (notebookId: string, title?: string, format?: NoteFormat, content: string = "") => {
+    if (!user) return;
     if (!notebooks.find(n => n.id === notebookId)) {
       if (notebooks.length > 0) notebookId = notebooks[0].id;
-      else return; 
+      else return;
     }
     const finalFormat = format || settings.defaultNoteFormat;
-    const newNote = createNewNote(notebookId, finalFormat, title, content);
+    const newNote = createNewNote(notebookId, user.uid, finalFormat, title, content);
     setNotes(prev => [newNote, ...prev]);
     setActiveNoteId(newNote.id);
     await saveNote(newNote);
@@ -408,7 +409,7 @@ export const App: React.FC = () => {
     <>
       <Routes>
         <Route path="/" element={<AuthenticatedApp />} />
-        <Route path="/share/:noteId" element={<PublicNoteView />} />
+        <Route path="/share/:linkId" element={<PublicNoteView />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <SpeedInsights />

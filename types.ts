@@ -1,6 +1,7 @@
 export interface Note {
   id: string;
   notebookId: string;
+  ownerId: string;
   title: string;
   content: string;
   createdAt: number;
@@ -8,8 +9,8 @@ export interface Note {
   tags: string[];
   format: 'markdown' | 'txt' | 'canvas' | 'mindmap';
   isPinned?: boolean;
-  isShared?: boolean;
   order?: number;
+  accessInfo?: AccessInfo;
 }
 
 export interface NoteHistoryEntry {
@@ -52,4 +53,32 @@ export interface AppSettings {
   markdown: MarkdownSettings;
   canvas: CanvasSettings;
   mindmap: MindMapSettings;
+}
+
+// --- New Permission Model Types (Phase 1) ---
+
+export type AccessLevel = 'viewer' | 'editor';
+
+// A summary of permissions on the note itself for quick access in the UI
+export interface AccessInfo {
+  isPublic: boolean;
+  sharedWithCount: number;
+  publicLinkId?: string;
+}
+
+// Represents the document in the top-level `permissions` collection
+export interface Permission {
+  resourceId: string;
+  resourceType: 'note' | 'notebook';
+  ownerId: string;
+  publicAccess: {
+    enabled: boolean;
+    accessLevel: 'viewer';
+    linkId: string;
+  };
+  userAccess: {
+    [userId: string]: {
+      accessLevel: 'editor';
+    };
+  };
 }
