@@ -263,5 +263,40 @@ export const syncService = {
       const notebooks = snapshot.docs.map(d => d.data());
       onUpdate(notebooks);
     });
+  },
+
+  // --- Settings Sync ---
+
+  // Push settings to Firestore
+  async pushSettings(user: User, settings: any) {
+    if (!user) return;
+    try {
+      await setDoc(doc(db, 'user_settings', user.uid), settings);
+    } catch (e) {
+      console.error("Error pushing settings:", e);
+    }
+  },
+
+  // Pull settings from Firestore
+  async pullSettings(user: User): Promise<any | null> {
+    if (!user) return null;
+    try {
+      const docSnap = await getDoc(doc(db, 'user_settings', user.uid));
+      return docSnap.exists() ? docSnap.data() : null;
+    } catch (e) {
+      console.error("Error pulling settings:", e);
+      return null;
+    }
+  },
+
+  // Subscribe to real-time settings changes
+  subscribeToSettings(user: User, onUpdate: (settings: any) => void) {
+    if (!user) return () => {};
+    const settingsDocRef = doc(db, 'user_settings', user.uid);
+    return onSnapshot(settingsDocRef, (doc) => {
+      if (doc.exists()) {
+        onUpdate(doc.data());
+      }
+    });
   }
 };

@@ -107,9 +107,28 @@ const AuthenticatedApp: React.FC = () => {
       setUser(currentUser);
       if (currentUser) {
         try {
+          // Sync notes and notebooks
           const newData = await handleUserLogin(currentUser);
           setNotes(newData.notes);
           setNotebooks(newData.notebooks);
+
+          // Sync user settings
+          const cloudSettings = await syncService.pullSettings(currentUser);
+          if (cloudSettings) {
+            // If cloud settings exist, merge them to ensure all keys are present
+            setSettings(prev => ({
+                ...prev,
+                ...cloudSettings,
+                markdown: { ...prev.markdown, ...(cloudSettings.markdown || {}) },
+                canvas: { ...prev.canvas, ...(cloudSettings.canvas || {}) },
+                mindmap: { ...prev.mindmap, ...(cloudSettings.mindmap || {}) }
+            }));
+          } else {
+            // If no cloud settings, push local settings to initialize
+            // Read fresh settings from storage to avoid using a stale closure value
+            syncService.pushSettings(currentUser, getStoredSettings());
+          }
+
         } catch (e) {
           console.error("Initial sync failed", e);
         }
@@ -118,7 +137,7 @@ const AuthenticatedApp: React.FC = () => {
     return () => unsubscribe();
   }, []);
 
-  // Realtime Sync Listeners
+  // Real-time Sync Listeners
   useEffect(() => {
     if (!user) return;
 
@@ -126,18 +145,18 @@ const AuthenticatedApp: React.FC = () => {
       setNotes(prev => {
         const newNotes = [...prev];
         let hasChanges = false;
-        
+
         cloudNotes.forEach((cNote: any) => {
           const idx = newNotes.findIndex(n => n.id === cNote.id);
           if (idx !== -1) {
             if (cNote.updatedAt > newNotes[idx].updatedAt) {
               newNotes[idx] = cNote as Note;
-              saveNote(cNote as Note); 
+              saveNote(cNote as Note);
               hasChanges = true;
             }
           } else {
             newNotes.push(cNote as Note);
-            saveNote(cNote as Note); 
+            saveNote(cNote as Note);
             hasChanges = true;
           }
         });
@@ -150,7 +169,7 @@ const AuthenticatedApp: React.FC = () => {
       setNotebooks(prev => {
         const newNotebooks = [...prev];
         let hasChanges = false;
-        
+
         cloudNotebooks.forEach((cNb: any) => {
           if (!newNotebooks.find(n => n.id === cNb.id)) {
             newNotebooks.push(cNb as Notebook);
@@ -162,9 +181,21 @@ const AuthenticatedApp: React.FC = () => {
       });
     });
 
+    // Real-time settings listener
+    const unsubSettings = syncService.subscribeToSettings(user, (cloudSettings) => {
+        setSettings(prev => ({
+            ...prev,
+            ...cloudSettings,
+            markdown: { ...prev.markdown, ...(cloudSettings.markdown || {}) },
+            canvas: { ...prev.canvas, ...(cloudSettings.canvas || {}) },
+            mindmap: { ...prev.mindmap, ...(cloudSettings.mindmap || {}) }
+        }));
+    });
+
     return () => {
       unsubNotes();
       unsubNotebooks();
+      unsubSettings();
     };
   }, [user]);
 
@@ -191,7 +222,10 @@ const AuthenticatedApp: React.FC = () => {
   // Persist settings
   useEffect(() => {
     saveSettingsToStorage(settings);
-  }, [settings]);
+    if (user) {
+      syncService.pushSettings(user, settings);
+    }
+  }, [settings, user]);
 
   // Load History
   useEffect(() => {
