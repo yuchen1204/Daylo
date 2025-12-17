@@ -13,11 +13,73 @@ import { getTagColor } from '../constants';
 import { CanvasEditor, CanvasEditorRef } from './CanvasEditor';
 import { MindMapEditor } from './MindMapEditor';
 
-const markdownStyle = `
-.prose {
-  overflow-x: auto;
-}
-`
+// Final, optimized Code Block. This replaces the <pre> tag entirely.
+const CodeBlock = ({ children }) => {
+  const [isCopied, setIsCopied] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+
+  // The child is the <code> element, we need to extract props from it
+  const codeEl = React.Children.only(children) as React.ReactElement;
+  const code = String(codeEl.props.children).replace(/\n$/, '');
+  const className = codeEl.props.className || '';
+  const match = /language-(\w+)/.exec(className || '');
+  const language = match ? match[1] : 'txt';
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setIsCopied(true);
+    setTimeout(() => setIsCopied(false), 2000);
+  };
+
+  const fullScreenClasses = isFullScreen
+    ? 'fixed inset-0 z-[100] m-0 rounded-none w-full h-full max-w-full'
+    : 'relative my-4 rounded-xl';
+
+  return (
+    <div className={`${fullScreenClasses} shadow-lg dark:shadow-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-gray-700/50 overflow-hidden font-sans`}>
+      {isFullScreen && <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[-1]" onClick={() => setIsFullScreen(false)} />}
+      {/* Window Header */}
+      <div className="flex items-center h-9 px-3 bg-slate-100/70 dark:bg-gray-800/50 backdrop-blur-sm border-b border-slate-200 dark:border-gray-700/50">
+        <div className="flex items-center gap-2">
+          <div onClick={handleCopy} className="w-3.5 h-3.5 bg-red-400 dark:bg-red-500 rounded-full flex items-center justify-center cursor-pointer group">
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-red-800 dark:text-red-900 opacity-0 group-hover:opacity-100 transition-opacity">
+              {isCopied ? <path d="M20 6 9 17l-5-5"/> : <><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></>}
+            </svg>
+          </div>
+          <div onClick={() => setIsCollapsed(!isCollapsed)} className="w-3.5 h-3.5 bg-yellow-400 dark:bg-yellow-500 rounded-full flex items-center justify-center cursor-pointer group">
+             <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-800 dark:text-yellow-900 opacity-0 group-hover:opacity-100 transition-opacity">
+              {isCollapsed ? <><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></> : <line x1="5" x2="19" y1="12" y2="12"/>}
+            </svg>
+          </div>
+          <div onClick={() => setIsFullScreen(!isFullScreen)} className="w-3.5 h-3.5 bg-green-400 dark:bg-green-500 rounded-full flex items-center justify-center cursor-pointer group">
+            <svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="text-green-800 dark:text-green-900 opacity-0 group-hover:opacity-100 transition-opacity">
+              {isFullScreen ? <><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></> : <><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2S0 0 1-2-2h-3"/></>}
+            </svg>
+          </div>
+        </div>
+        <div className="flex-1 text-right text-xs text-slate-500 dark:text-gray-400 font-sans tracking-wide pr-2">{language}</div>
+      </div>
+
+      {!isCollapsed && (
+        <div
+        className={`${isFullScreen ? 'overflow-auto' : 'overflow-x-auto'} p-4 text-sm font-mono bg-white dark:bg-[#1e1e1e] text-slate-800 dark:text-slate-200 leading-6 whitespace-pre-wrap break-words`}
+      >
+          {codeEl}
+        </div>
+      )}
+    </div>
+  );
+};
+
+
+const OldCodeBlock = ({ node, inline, className, children, ...props }) => {
+  return (
+    <code className={`font-mono text-sm bg-slate-200 dark:bg-slate-700 rounded-sm px-1 py-0.5 ${className}`} {...props}>
+      {children}
+    </code>
+  );
+};
 
 
 import { auth, User, syncService } from '../services/firebase';
@@ -388,8 +450,7 @@ export const Editor: React.FC<EditorProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full relative bg-white dark:bg-slate-950 transition-colors">
-      <style>{markdownStyle}</style>
-      {/* Top Bar */}
+            {/* Top Bar */}
       <div className={`h-16 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between px-6 bg-white dark:bg-slate-950 sticky top-0 z-20 transition-all ${isFocusMode ? 'shadow-sm opacity-80 hover:opacity-100' : ''}`}>
          <div className="flex items-center gap-4">
              {!isFocusMode && (
@@ -669,13 +730,37 @@ export const Editor: React.FC<EditorProps> = ({
                    />
                    <SlashMenu isOpen={slashMenu.isOpen} position={{ top: slashMenu.top, left: slashMenu.left }} filter={slashMenu.filter} selectedIndex={slashMenu.selectedIndex} onSelect={applySlashCommand} onClose={() => setSlashMenu(prev => ({ ...prev, isOpen: false }))} />
                  </div>
-                 <div className="markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 h-full overflow-y-auto">
-                   {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>}
+                 <div className="markdown-preview prose dark:prose-invert prose-lg text-lg leading-relaxed text-slate-700 dark:text-slate-300 h-full overflow-y-auto">
+                   {content ? (
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      pre: CodeBlock,
+                      code: OldCodeBlock,
+                    }}
+                  >
+                    {content}
+                  </ReactMarkdown>
+                ) : (
+                  <span className="text-slate-300 dark:text-slate-600 italic">Preview...</span>
+                )}
                  </div>
                </div>
              ) : isPreview && isMarkdown ? (
-               <div className="max-w-3xl mx-auto markdown-preview text-lg leading-relaxed text-slate-700 dark:text-slate-300 min-h-[50vh]">
-                 {content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown> : <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>}
+               <div className="max-w-3xl mx-auto markdown-preview prose dark:prose-invert prose-lg text-lg leading-relaxed text-slate-700 dark:text-slate-300 min-h-[50vh]">
+                 {content ? (
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    pre: CodeBlock,
+                    code: OldCodeBlock,
+                  }}
+                >
+                  {content}
+                </ReactMarkdown>
+              ) : (
+                <span className="text-slate-300 dark:text-slate-600 italic">No content to preview</span>
+              )}
                </div>
              ) : (
                <div className="relative max-w-3xl mx-auto">
