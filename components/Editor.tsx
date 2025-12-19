@@ -37,8 +37,8 @@ const CodeBlock = ({ children }) => {
     : 'relative my-4 rounded-xl';
 
   return (
-    <div className={`${fullScreenClasses} shadow-lg dark:shadow-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-gray-700/50 overflow-hidden font-sans`}>
-      {isFullScreen && <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[-1]" onClick={() => setIsFullScreen(false)} />}
+    <div className={`${fullScreenClasses} shadow-lg dark:shadow-2xl bg-white dark:bg-[#1e1e1e] border border-slate-200 dark:border-gray-700/50 overflow-hidden font-sans transition-all duration-300 ease-in-out`}>
+      {isFullScreen && <div className="fixed inset-0 bg-black/70 z-[-1] animate-in fade-in duration-200" onClick={() => setIsFullScreen(false)} />}
       {/* Window Header */}
       <div className="flex items-center h-9 px-3 bg-slate-100/70 dark:bg-gray-800/50 backdrop-blur-sm border-b border-slate-200 dark:border-gray-700/50">
         <div className="flex items-center gap-2">
