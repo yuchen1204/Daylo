@@ -137,7 +137,7 @@ In an era dominated by cloud services, Daylo takes a different path, giving you 
 1.  **Clone the repository**
 1.  **克隆仓库**
     ```bash
-    git clone https://github.com/your-username/daylo.git
+    git clone https://github.com/yuchen1204/daylo.git
     cd daylo
     ```
 
